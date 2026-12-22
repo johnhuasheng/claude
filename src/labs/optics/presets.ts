@@ -1,6 +1,6 @@
 import { oel, type Env, type OEl } from './trace'
 const D = Math.PI / 180, E: Env = { medium: 'air', fresnel: false, bounces: 60 }
-export interface Preset { id: string; name: string; intro: string; principle: string; make: () => { els: OEl[]; env: Env }; sel?: number; goal?: boolean }
+export interface Preset { id: string; name: string; intro: string; principle: string; make: () => { els: OEl[]; env: Env }; sel?: number; goal?: boolean; /** 每个接收器需要的最小功率比例 */ need?: number; hidden?: boolean }
 export const PRESETS: Preset[] = [
   { id: 'reflect', name: '平面镜反射', intro: '转动激光器或平面镜，观察反射角始终等于入射角。', principle: '反射定律 θᵣ = θᵢ。镜面转动 α 时，反射光转动 2α。', sel: 0, make: () => ({ els: [oel('laser', -16, 9, { a: -30 * D }), oel('mirror', 0, 0, { a: 90 * D, h: 24 })], env: E }) },
   { id: 'snell', name: '斯涅尔折射定律', intro: '激光射入半圆玻璃的平面，测量入射角与折射角。', principle: 'n₁ sinθ₁ = n₂ sinθ₂。光线沿半圆的半径射出，因此在圆弧面不再偏折。', sel: 0, make: () => ({ els: [oel('laser', -15 * Math.cos(40 * D), 15 * Math.sin(40 * D), { a: -40 * D }), oel('half', 0, 0, { h: 14 })], env: { ...E, fresnel: true } }) },
@@ -14,5 +14,6 @@ export const PRESETS: Preset[] = [
   { id: 'fiber', name: '光导全反射', intro: '光在亚克力棒内连续全反射，从另一端射出。', principle: '棒内入射角大于临界角时没有折射损失，这是光纤导光的原理。', sel: 0, make: () => ({ els: [oel('laser', -23, -1.2, { a: 24 * D }), oel('block', 0, 0, { w: 36, h: 4, glass: 'acrylic' })], env: { ...E, fresnel: false } }) },
   { id: 'rainbow', name: '水滴与彩虹', intro: '平行白光进入水滴，经两次折射、一次内反射后按颜色分开。', principle: '主虹对应约 42° 的偏向极值，红光角度大于紫光。需要打开部分反射。', sel: 0, make: () => ({ els: [oel('beam', -18, 4.45, { h: 1.6, rays: 5, white: true }), oel('disc', 0, 0, { h: 12, glass: 'water' })], env: { ...E, fresnel: true, bounces: 4 } }) },
   { id: 'expander', name: '开普勒扩束器', intro: '两片凸透镜共焦放置，把细光束扩大。', principle: '扩束比等于两透镜焦距之比，间距等于焦距之和。', sel: 1, make: () => ({ els: [oel('beam', -26, 0, { h: 1.6, rays: 7 }), oel('lens', -14, 0, { R: 10, h: 5, w: 0 }), oel('lens', 14.6, 0, { R: 20, h: 9, w: 0 })], env: E }) },
+  { id: 'duel', name: '挑战：激光引导到接收器', intro: '同时点亮两个接收器，每个至少接收 5% 的光功率。', principle: '玻璃表面会把一部分光反射、一部分光透射，可以当作分光镜。', goal: true, need: 0.05, hidden: true, make: () => ({ els: [oel('laser', -22, 8, { locked: true }), oel('wall', 7, 5, { w: 1, h: 18, locked: true }), oel('wall', -16, -5, { w: 1, h: 12, locked: true }), oel('detector', 18, -8, { w: 1.4, h: 3, locked: true }), oel('detector', -9, -11, { a: 90 * D, w: 1.4, h: 3, locked: true })], env: { ...E, fresnel: true } }) },
   { id: 'maze', name: '激光反射迷宫', intro: '转动和移动三面镜子，让激光绕过挡板，点亮右下角的接收器。', principle: '每面镜子满足反射定律。可以用镜子以外的任何元件完成。', sel: 4, goal: true, make: () => ({ els: [oel('laser', -22, 9, { locked: true }), oel('wall', -4, 4, { w: 1, h: 20, locked: true, a: 0, y: -4 } as any), oel('wall', 8, 5, { w: 1, h: 18, locked: true }), oel('detector', 20, -10, { a: 0, w: 1.4, h: 3, locked: true }), oel('mirror', 2, 9, { a: 20 * D, h: 5 }), oel('mirror', 2, -9, { a: 100 * D, h: 5 }), oel('mirror', 14, -9, { a: 60 * D, h: 5 })], env: E }) },
 ]

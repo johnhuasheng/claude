@@ -52,7 +52,9 @@ class SimClient {
     p.delBodies?.forEach(i => this.bodies.delete(i)); p.delJoints?.forEach(i => this.joints.delete(i)); this.topo++
     this.send({ t: 'patch', patch: p, mats: customMaterials() })
   }
-  grab(id: string, x: number, y: number) { this.send({ t: 'grab', id, x, y }) }
+  /** 本次运行是否用鼠标拖动过物体（挑战验收使用） */
+  grabbed = false
+  grab(id: string, x: number, y: number) { this.grabbed = true; this.send({ t: 'grab', id, x, y }) }
   grabMove(x: number, y: number) { this.send({ t: 'gmove', x, y }) }
   release() { this.send({ t: 'gend' }) }
   teleport(l: { id: string; x: number; y: number; a: number }[]) { this.send({ t: 'teleport', list: l }) }

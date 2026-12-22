@@ -1,7 +1,13 @@
 import { expect, it, describe } from 'vitest'
+import { PRESETS } from '../src/labs/optics/presets'
 import { oel, trace, lensFocal, measureFocal, focus, nOf, type Env } from '../src/labs/optics/trace'
 const E: Env = { medium: 'vac', fresnel: false, bounces: 40 }, D = Math.PI / 180
 describe('光学', () => {
+  it('挑战 07 与反射迷宫均可解', () => {
+    const lit = (id: string, add: ReturnType<typeof oel>[], drop = 0) => { const d = PRESETS.find(p => p.id === id)!.make(), t = trace([...d.els.slice(0, d.els.length - drop), ...add], d.env); return [...t.det.values()].map(q => +q.P.toFixed(3)) }
+    const a = lit('duel', [oel('block', -9, 8, { w: 0.6, h: 7, a: 45 * D }), oel('mirror', 2, 8, { h: 6, a: 45 * D }), oel('mirror', 2, -8, { h: 6, a: 45 * D })]); console.log(a); expect(Math.min(...a)).toBeGreaterThan(0.05)
+    const b = lit('maze', [oel('mirror', 2, 9, { h: 5, a: 45 * D }), oel('mirror', 2, -10, { h: 5, a: 45 * D })], 3); expect(b[0]).toBeGreaterThan(0.5)
+  })
   it('反射定律：各入射角误差 < 1e-9', () => { for (const a of [5, 30, 60, 80]) { const t = trace([oel('laser', -20 * Math.cos(a * D), 20 * Math.sin(a * D), { a: -a * D }), oel('mirror', 0, 0, { a: 0, h: 30 })], E), h = t.paths[0].hits[0]; expect(h.i).toBeCloseTo(a * D, 9); expect(h.r).toBeCloseTo(h.i, 9) } })
   it('斯涅尔定律：进出玻璃砖', () => { for (const a of [10, 35, 70]) { const t = trace([oel('laser', -20 * Math.cos(a * D), 20 * Math.sin(a * D), { a: -a * D }), oel('block', 5, 0, { w: 10, h: 60, glass: 'custom', n: 1.5 })], E), [p, q] = t.paths[0].hits; expect(1 * Math.sin(p.i)).toBeCloseTo(1.5 * Math.sin(p.t!), 9); expect(q.t).toBeCloseTo(a * D, 9) } })
   it('全反射临界角 arcsin(1/n)', () => { const c = Math.asin(1 / 1.5); for (const [a, ev] of [[c - 0.002, '折射'], [c + 0.002, '全反射']] as const) { const t = trace([oel('laser', -20 * Math.cos(a), 20 * Math.sin(a), { a: -a }), oel('half', 0, 0, { a: Math.PI, h: 12, glass: 'custom', n: 1.5 })], E); expect(t.paths[0].hits[1].ev).toBe(ev) } })

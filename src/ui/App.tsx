@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { ChevronsLeftRight, Circle, Eraser, FolderOpen, Hand, HelpCircle, Library, Maximize, MousePointer2, Palette, PanelRight, Pause, Play, Redo2, RotateCcw, Ruler, Save as SaveI, Square, StepForward, Undo2, Focus, Download, Plus } from 'lucide-react'
+import { ChevronsLeftRight, Circle, Eraser, FolderOpen, Hand, HelpCircle, Library, Maximize, MousePointer2, Palette, PanelRight, Pause, Play, Redo2, RotateCcw, Ruler, Save as SaveI, Square, StepForward, Trophy, Undo2, Focus, Download, Plus } from 'lucide-react'
 import { groupSel, useLab, type Mode, type Theme, type Tool } from '../state/store'
 import { sim } from '../state/sim'
 import { emptyScene } from '../core/model'
@@ -16,6 +16,7 @@ import { OpticsLab } from '../labs/optics/OpticsLab'
 import { EmLab } from '../labs/em/EmLab'
 import { EvoLab } from '../labs/evolution/EvoLab'
 import { GesturePanel } from '../labs/gesture/GesturePanel'
+import { Marks } from './Challenges'
 import { loadMaterials, saveScene, get } from '../io/storage'
 
 export const inter = { current: null as Interact | null }
@@ -36,8 +37,8 @@ export function App() {
   const { theme, mode, right } = useLab(useShallow(s => ({ theme: s.theme, mode: s.mode, right: s.rightOpen })))
   useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
-  const gest = useLab(q => q.gesture)
-  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
+  const gest = useLab(q => q.gesture), toast = useLab(q => q.toast)
+  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
 }
 const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化']]
 function Top() {
@@ -48,7 +49,7 @@ function Top() {
       <select aria-label="时间倍率" title="时间倍率" style={{ width: 66 }} value={s.ts} onChange={e => s.edit(d => ({ ...d, settings: { ...d.settings, timeScale: +e.target.value } }), { merge: 'ts' })}>{[...new Set([0.1, 0.25, 0.5, 1, 2, 4, 8, 16, s.ts])].sort((a, b) => a - b).map(v => <option key={v} value={v}>{v}×</option>)}</select><span className="sep" />
       <button className="ib" title="撤销 Ctrl+Z" disabled={!s.past} onClick={s.undo}><Undo2 size={18} /></button><button className="ib" title="重做 Ctrl+Y" disabled={!s.future} onClick={s.redo}><Redo2 size={18} /></button><span className="sep" />
       <button className="ib" title="新建场景" onClick={() => { s.set({ example: null, challenge: null }); useLab.getState().loadDoc(emptyScene()); s.set({ tool: 'draw' }); stage.current?.fit() }}><Plus size={18} /></button><button className="ib" title="保存 Ctrl+S" onClick={() => s.set({ dialog: 'save' })}><SaveI size={18} /></button><button className="ib" title="打开 Ctrl+O" onClick={() => s.set({ dialog: 'open' })}><FolderOpen size={18} /></button><button className="ib" title="导出" aria-label="导出" onClick={open('export')}><Download size={18} /></button>
-      <button className="ib" onClick={() => s.set({ dialog: 'library' })} title="示例场景"><Library size={18} />示例</button></>}
+      <button className="ib" onClick={() => s.set({ dialog: 'library' })} title="示例场景"><Library size={18} />示例</button></>}<button className="ib" onClick={() => s.set({ dialog: 'challenges' })} title="挑战关卡"><Trophy size={17} />挑战</button>
     <span className="grow" /><button className="ib" title="手势控制" aria-pressed={s.gesture} onClick={() => s.set({ gesture: !s.gesture })}><Hand size={18} /></button><button className="ib" title="视觉主题" aria-label="视觉主题" onClick={open('theme')}><Palette size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="缩放到全部内容 Home" onClick={() => stage.current?.fit()}><Focus size={18} /></button>}<button className="ib" title="全屏" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => useLab.getState().say('此环境不允许全屏', true)) }}><Maximize size={18} /></button><button className="ib" title="操作教程" onClick={() => s.set({ dialog: 'help' })}><HelpCircle size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="属性面板" aria-pressed={s.right} onClick={() => s.set({ rightOpen: !s.right })}><PanelRight size={18} /></button>}
@@ -71,7 +72,7 @@ function Canvas() {
     const auto = setInterval(() => { const st = useLab.getState(); if (st.doc.bodies.length && st.past.length) void saveScene('autosave', st.doc, true) }, 20000)
     return () => { dead = true; it?.dispose(); s.destroy(); stage.current = null; removeEventListener('lab:group', g); removeEventListener('lab:ungroup', u); removeEventListener('lab:save', sv); removeEventListener('lab:open', op); off(); clearInterval(auto) }
   }, [])
-  return <main className="canvas"><div className="pixi" ref={el} /><Rulers /><ToolOpts /><InfoCard /><Status />{toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}</main>
+  return <main className="canvas"><div className="pixi" ref={el} /><Marks /><Rulers /><ToolOpts /><InfoCard /><Status />{toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}</main>
 }
 function Status() {
   useTick(200); const st = useLab(useShallow(s => ({ fps: s.fps, n: s.doc.bodies.length, a: s.active }))), n = sim.snap, h = inter.current?.hover, l = inter.current?.label()

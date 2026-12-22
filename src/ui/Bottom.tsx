@@ -31,7 +31,7 @@ export function Timeline() {
   useTick(80); const { running, active, resume, bo } = useLab(useShallow(s => ({ running: s.running, active: s.active, resume: s.play, bo: s.bottomOpen }))), F = sim.frames, last = F[F.length - 1]?.t ?? 0, t = sim.scrub?.t ?? sim.snap?.t ?? 0
   const same = F.length > 0 && F[F.length - 1].order === sim.order
   return <div className="tl"><output>{t.toFixed(2)} s</output><input type="range" aria-label="时间轴" min={F[0]?.t ?? 0} max={Math.max(last, 0.01)} step={0.01} value={t} disabled={!active || F.length < 2} onChange={e => { useLab.getState().pause(); const v = +e.target.value; let k = F.length - 1; while (k > 0 && F[k].t > v) k--; sim.scrub = k === F.length - 1 ? null : F[k] }} />
-    {sim.scrub && <><span style={{ color: 'var(--dim)', whiteSpace: 'nowrap' }}>回看中</span><button className="btn" disabled={!same || sim.scrub.order !== sim.order} title="从此刻的位姿和速度继续仿真" onClick={resume}>从此处继续</button></>}{!running && active && !sim.scrub && <span style={{ color: 'var(--dim)' }}>已暂停</span>}
+    {sim.scrub && <><span style={{ color: 'var(--dim)', whiteSpace: 'nowrap' }}>回看中</span><button className="btn" disabled={!same || sim.scrub.order !== sim.order} title="从此刻的位姿和速度继续仿真" onClick={resume}>从此处继续</button></>}{!running && active && !sim.scrub && <span style={{ color: 'var(--dim)', whiteSpace: 'nowrap' }}>已暂停</span>}
     <button className="ib" title={bo ? '收起数据面板' : '展开数据面板'} onClick={() => useLab.getState().set({ bottomOpen: !bo })}>{bo ? <ChevronDown size={18} /> : <ChevronUp size={18} />}</button></div>
 }
 export function Bottom() {
