@@ -105,11 +105,13 @@ export class SimWorld {
   addBody(d: BodyDoc) {
     const b = this.world.createBody({ type: d.fixed ? 'static' : 'dynamic', position: new Vec2(d.x, d.y), angle: d.a, linearVelocity: new Vec2(d.vx, d.vy), angularVelocity: d.w, fixedRotation: !!d.noRotate, bullet: Math.hypot(d.vx, d.vy) > 20 })
     try { this.fixtures(b, d) } catch (e) { this.events.push({ type: 'error', msg: `「${d.name}」碰撞体创建失败：${(e as Error).message}` }) }
-    b.setUserData(d.id)
+    b.setUserData(d.id); this.place(b, d.x, d.y, d.a)
     const o = outline(d.shape), st = Math.max(1, Math.ceil(o.length / 14))
     this.bodies.set(d.id, { doc: d, body: b, hull: o.filter((_, i) => i % st === 0), ax: 0, ay: 0, al: 0, lvx: d.vx, lvy: d.vy, lw: d.w, dragF: 0, hp: 1 })
     this.order.push(d.id); this.version++
   }
+  /** Planck 会把初始角折回 (−π, π]，而铰链参考角与齿轮约束需要连续角度，这里写回原值 */
+  private place(b: Body, x: number, y: number, a: number) { b.setTransform(new Vec2(x, y), a); const w = (b as any).m_sweep; w.a = w.a0 = a }
   removeBody(id: string) {
     const r = this.bodies.get(id); if (!r) return
     if (this.grabJ?.getBodyB() === r.body) this.release()
@@ -180,7 +182,7 @@ export class SimWorld {
     for (const d of p.bodies ?? []) {
       const r = this.bodies.get(d.id); if (!r) { this.addBody(d); continue }
       const o = r.doc; r.doc = d
-      if (o.x !== d.x || o.y !== d.y || o.a !== d.a) r.body.setTransform(new Vec2(d.x, d.y), d.a)
+      if (o.x !== d.x || o.y !== d.y || o.a !== d.a) this.place(r.body, d.x, d.y, d.a)
       if (o.vx !== d.vx || o.vy !== d.vy) r.body.setLinearVelocity(new Vec2(d.vx, d.vy))
       if (o.w !== d.w) r.body.setAngularVelocity(d.w)
       if (o.fixed !== d.fixed) r.body.setType(d.fixed ? 'static' : 'dynamic')
@@ -218,7 +220,7 @@ export class SimWorld {
   grabMove(x: number, y: number) { this.grabJ?.getBodyB().setAwake(true); this.grabJ?.setTarget(new Vec2(x, y)) }
   release() { if (this.grabJ) { this.world.destroyJoint(this.grabJ); this.grabJ = null } }
   teleport(list: { id: string; x: number; y: number; a: number; vx?: number; vy?: number; w?: number }[]) {
-    for (const q of list) { const r = this.bodies.get(q.id); if (!r) continue; r.body.setTransform(new Vec2(q.x, q.y), q.a); r.body.setLinearVelocity(new Vec2(q.vx ?? 0, q.vy ?? 0)); r.body.setAngularVelocity(q.w ?? 0); r.body.setAwake(true) }
+    for (const q of list) { const r = this.bodies.get(q.id); if (!r) continue; this.place(r.body, q.x, q.y, q.a); r.body.setLinearVelocity(new Vec2(q.vx ?? 0, q.vy ?? 0)); r.body.setAngularVelocity(q.w ?? 0); r.body.setAwake(true) }
   }
 
   private preSolve(c: Contact) {
@@ -260,6 +262,7 @@ export class SimWorld {
     if (parts.length < 2) return
     this.removeBody(id); parts.forEach(p => this.addBody(p)); this.events.push({ type: 'shatter', id, parts })
   }
+  setCollide(id: string, on: boolean) { const r = this.bodies.get(id); if (!r || r.doc.collide === on) return; r.doc = { ...r.doc, collide: on }; const q = this.filter(r.doc); for (let f = r.body.getFixtureList(); f; f = f.getNext()) f.setFilterData({ groupIndex: q.filterGroupIndex, categoryBits: q.filterCategoryBits, maskBits: q.filterMaskBits }) }
   spawn(d: BodyDoc) { this.addBody(d); this.events.push({ type: 'spawn', body: d }) }
   despawn(id: string) { if (this.bodies.has(id)) { this.removeBody(id); this.events.push({ type: 'remove', id }) } }
   newId(p: string) { return `${p}~${++this.spawnSeq}` }

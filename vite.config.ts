@@ -8,5 +8,5 @@ export default defineConfig({
   // jsPDF 的 HTML 渲染可选依赖用不到（报告在 Canvas 上排版），剔除以减小体积
   resolve: { alias: { html2canvas: empty, dompurify: empty, canvg: empty } },
   worker: { format: 'es' },
-  build: { target: 'es2022', chunkSizeWarningLimit: 4000 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 4000, rollupOptions: { output: { entryFileNames: 'assets/[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } } },
 })

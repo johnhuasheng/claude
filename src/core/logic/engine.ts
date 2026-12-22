@@ -1,5 +1,5 @@
 /** 信号流引擎：每个物理步求值一次。节点按拓扑序执行，环路自动引入一步延迟。 */
-import { Vec2, type Fixture } from 'planck'
+import { Vec2, WeldJoint, type Fixture } from 'planck'
 import type { LogicNode, Wire } from '../model'
 import type { SimWorld } from '../sim/world'
 import { NODE_TYPES } from './nodes'
@@ -18,6 +18,7 @@ export class LogicEngine {
     const { nodes, wires } = this.w.doc.logic
     for (const n of nodes) { const T = NODE_TYPES[n.type]; if (!T) continue; const o = old.get(n.id); this.map.set(n.id, { n, out: o?.out ?? T.outs.map(() => 0), st: o?.st ?? {}, ins: T.ins.map(() => null) }) }
     for (const w of wires as Wire[]) { const a = this.map.get(w.from), b = this.map.get(w.to); if (a && b && w.tp < b.ins.length) b.ins[w.tp] = { r: a, p: w.fp } }
+    for (const [id, r] of old) if (r.st.hold && !this.map.has(id) && this.held(r.st.hold)) this.w.world.destroyJoint(r.st.hold.j)
     // 拓扑排序
     const seen = new Set<RT>(), out: RT[] = [], act = new Set<RT>()
     const visit = (r: RT) => { if (seen.has(r) || act.has(r)) return; act.add(r); r.ins.forEach(i => i && visit(i.r)); act.delete(r); seen.add(r); out.push(r) }
@@ -25,6 +26,8 @@ export class LogicEngine {
     this.nodes = out
   }
   values() { const o: Record<string, number[]> = {}; for (const r of this.nodes) o[r.n.id] = r.out.length ? r.out : r.ins.map(i => i ? i.r.out[i.p] : 0); return o }
+  /** 吸附约束是否仍有效（物体可能已被删除或打碎） */
+  private held(h: { j: any }) { for (let j = this.w.world.getJointList(); j; j = j.getNext()) if (j === h.j) return true; return false }
   private ray(b: any, lx: number, ly: number, ang: number, max: number) {
     const o = b.getWorldPoint(new Vec2(lx, ly)), a = b.getAngle() + ang, e = new Vec2(o.x + Math.cos(a) * max, o.y + Math.sin(a) * max); let best = 1, hit: any = null
     this.w.world.rayCast(o, e, (f: Fixture, _p: any, _n: any, fr: number) => { if (f.getBody() === b || f.isSensor() || f.getFilterCategoryBits() === 0) return -1; best = fr; hit = f.getBody(); return fr })
@@ -53,6 +56,11 @@ export class LogicEngine {
         case 'button': o[0] = (this.ui.get(r.n.id) ?? (p.v ? 1 : 0)) ? 1 : 0; break
         case 'key': o[0] = this.keys.has(p.key) ? 1 : 0; break
         case 'wave': { const T = 1 / (+p.f || 1), u = ((t + (+p.ph || 0) * T) / T) % 1; const k = p.kind === 'square' ? (u < (p.duty ?? 0.5) ? 1 : -1) : p.kind === 'saw' ? 2 * u - 1 : p.kind === 'tri' ? 1 - 4 * Math.abs(u - 0.5) : Math.sin(2 * Math.PI * u); o[0] = (+p.off || 0) + (+p.amp || 0) * k; break }
+        case 'seq': {
+          if (s.src !== p.pts) { s.src = p.pts; s.k = String(p.pts).split(/[,，;]/).map(q => q.split(/[:：]/).map(Number)).filter(q => q.length === 2 && q.every(Number.isFinite)) }
+          const K = s.k as number[][]; if (!K.length) break; const T = K[K.length - 1][0], u = p.loop && T > 0 ? t % T : t; let i = 0; while (i < K.length - 1 && K[i + 1][0] <= u) i++
+          const a = K[i], c = K[i + 1]; o[0] = !c || u <= a[0] ? a[1] : a[1] + (c[1] - a[1]) * (u - a[0]) / (c[0] - a[0]); break
+        }
         case 'time': o[0] = t; break
         // —— 逻辑
         case 'and': o[0] = r.ins.some(Boolean) && r.ins.every((q, i) => !q || hi(I(i))) ? 1 : 0; break
@@ -66,7 +74,7 @@ export class LogicEngine {
         case 'pid': {
           const sp = wired(0) ? I(0) : +p.sp || 0, pv = I(1), e = sp - pv, en = wired(2) ? hi(I(2)) : true, lim = +p.lim || 1e9
           if (!en) { s.i = 0; s.d = 0; s.pv = pv; o[0] = 0; o[1] = e; break }
-          const N = 40, dr = s.pv === undefined ? 0 : -(pv - s.pv) / dt; s.d = (s.d ?? 0) + (dr - (s.d ?? 0)) * Math.min(1, N * dt); s.pv = pv
+          const N = 150, dr = s.pv === undefined ? 0 : -(pv - s.pv) / dt; s.d = (s.d ?? 0) + (dr - (s.d ?? 0)) * Math.min(1, N * dt); s.pv = pv
           const u0 = p.kp * e + (s.i ?? 0) + p.kd * s.d, u = Math.max(-lim, Math.min(lim, u0))
           if (u === u0 || Math.sign(e * p.ki) !== Math.sign(u0)) s.i = (s.i ?? 0) + p.ki * e * dt // 条件积分抗饱和
           o[0] = u; o[1] = e; break
@@ -84,16 +92,24 @@ export class LogicEngine {
         case 'switch': { const on = hi(I(0)) !== !!p.inv; if (s.on !== on) { s.on = on; w.setJointEnabled(p.joint, on) } break }
         case 'thrust': if (b) { const u = I(0) * (+p.F || 0); s.u = u; if (u) { const a = b.getAngle() + (p.dir ?? 90) * Math.PI / 180; b.applyForce(new Vec2(Math.cos(a) * u, Math.sin(a) * u), b.getWorldPoint(new Vec2(p.lx ?? 0, p.ly ?? 0)), true) } } break
         case 'magnet': {
-          s.on = hi(I(0)); if (!b || !s.on) break
-          const q = b.getWorldPoint(new Vec2(p.lx ?? 0, p.ly ?? 0)), R = +p.range || 1.5
+          s.on = hi(I(0)); if (s.hold && !this.held(s.hold)) s.hold = null
+          if (!b || !s.on) { if (s.hold) { w.world.destroyJoint(s.hold.j); s.hold = null } break }
+          const q = b.getWorldPoint(new Vec2(p.lx ?? 0, p.ly ?? 0)), R = +p.range || 1.5, Fm = +p.F || 500
+          if (s.hold) { const f = s.hold.j.getReactionForce(1 / dt).length(); if (f <= Fm) break;; w.world.destroyJoint(s.hold.j); s.hold = null; s.cool = 0.3 }
+          s.cool = (s.cool ?? 0) - dt; if (s.cool > 0) break
           for (const x of w.bodies.values()) {
-            if (x === rb || !x.body.isDynamic() || !(x.doc.material === 'steel')) continue
+            if (x === rb || !x.body.isDynamic() || x.doc.material !== 'steel') continue
             const c = x.body.getWorldCenter(), dx = q.x - c.x, dy = q.y - c.y, d = Math.hypot(dx, dy); if (d > R || d < 1e-3) continue
-            const F = (+p.F || 500) / (1 + (d / (R * 0.3)) ** 2), f = new Vec2(dx / d * F, dy / d * F); x.body.applyForce(f, c, true); b.applyForce(new Vec2(-f.x, -f.y), q, true)
+            const F = Fm / (1 + (d / (R * 0.3)) ** 2), f = new Vec2(dx / d * F, dy / d * F); x.body.applyForce(f, c, true); b.applyForce(new Vec2(-f.x, -f.y), q, true)
+            // 贴合后吸住：用焊接约束表示静吸附，拉脱力超过最大吸力即松开
+            let touch = 0; for (let e = b.getContactList(); e; e = e.next) if (e.other === x.body && e.contact.isTouching()) touch = 1
+            const va = b.getLinearVelocityFromWorldPoint(c), vb = x.body.getLinearVelocity()
+            if (touch && Math.hypot(va.x - vb.x, va.y - vb.y) < 1.5) { s.hold = { j: w.world.createJoint(new WeldJoint({ collideConnected: true }, b, x.body, q)) }; break }
           }
           break
         }
         case 'conveyor': if (rb) { const v = I(0) * (+p.v || 1); if (rb.doc.surface !== v) { rb.doc = { ...rb.doc, surface: v || undefined }; for (let c = b!.getContactList(); c; c = c.next) c.other?.setAwake(true) } } break
+        case 'collider': { const on = hi(I(0)); if (s.on !== on) { s.on = on; w.setCollide(p.body, on) } break }
         case 'spawner': {
           const x = hi(I(0)); if (x && !s.p && (s.n ?? 0) < (+p.max || 200) && p.items?.length) { const it = p.items[(s.n ?? 0) % p.items.length]; w.spawn({ ...it, id: w.newId('sp'), x: p.x, y: p.y }); s.n = (s.n ?? 0) + 1 } s.p = x; o[0] = s.n ?? 0; break
         }
