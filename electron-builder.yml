@@ -16,3 +16,4 @@ nsis:
   shortcutName: PhysicsLab 物理实验室
 portable: { artifactName: "PhysicsLab-免安装-${version}.exe" }
 linux: { target: dir }
+publish: null
