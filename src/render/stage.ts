@@ -187,7 +187,7 @@ export class Stage {
   private frame(dt: number) {
     if (!this.ready || useLab.getState().mode !== 'mech') return
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc > 0.5) { const f = this.fpsN / this.fpsAcc; useLab.setState({ fps: Math.round(f) }); this.fpsAcc = this.fpsN = 0; if (useLab.getState().auto) { this.slow = f < 28 ? this.slow + 1 : f > 50 ? Math.max(0, this.slow - 0.5) : this.slow; const q = this.slow >= 4 ? 0.5 : 1; if (q !== this.quality) { this.quality = q; this.app.renderer.resolution = q < 1 ? Math.max(0.75, Math.min(1, devicePixelRatio * 0.6)) : Math.min(2, devicePixelRatio || 1); this.resize() } } }
-    const st = useLab.getState(); sim.want = { contacts: st.dbg.contacts, auto: st.auto }; sim.tick(dt); this.onFrame.forEach(f => f(dt))
+    const st = useLab.getState(); sim.want = { contacts: st.dbg.contacts, auto: st.auto, gpu: st.fluidDev }; sim.tick(dt); this.onFrame.forEach(f => f(dt))
     if (st.follow && sim.running && !sim.scrub && (st.sel.length || st.track)) this.follow(dt)
     const v = this.view, px = 1 / v.zoom; this.world.position.set(this.W / 2 - v.x * v.zoom, this.H / 2 + v.y * v.zoom); this.world.scale.set(v.zoom, -v.zoom)
     this.drawGrid(); this.syncBodies()

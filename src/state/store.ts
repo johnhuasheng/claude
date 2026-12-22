@@ -15,7 +15,7 @@ export interface GearOpts { module: number; teeth: number; pressure: number; con
 
 interface State {
   doc: SceneDoc; past: SceneDoc[]; future: SceneDoc[]; saved: SceneDoc
-  sel: string[]; tool: Tool; mode: Mode; theme: Theme; smart: boolean; gesture: boolean; snap: boolean; guides: boolean; sound: boolean; auto: boolean; follow: boolean
+  sel: string[]; tool: Tool; mode: Mode; theme: Theme; smart: boolean; gesture: boolean; snap: boolean; guides: boolean; sound: boolean; fluidDev: 'auto' | 'on' | 'off'; auto: boolean; follow: boolean
   mat: string; thick: number; gear: GearOpts; fluidKind: string; dbg: Dbg
   running: boolean; active: boolean; dialog: string | null; toast: { id: number; text: string; bad?: boolean } | null
   leftOpen: boolean; rightOpen: boolean; bottomOpen: boolean; bottomTab: string; fps: number
@@ -46,12 +46,12 @@ export const useLab = create<State>((set, get) => {
   const commit = (doc: SceneDoc) => { const o = get().doc; if (sim.active) { const p = diff(o, doc); if (Object.keys(p).length) sim.patch(p) } set({ doc }) }
   return {
     doc: emptyScene(), past: [], future: [], saved: emptyScene(),
-    sel: [], tool: 'draw', mode: 'mech', theme: saved.theme ?? 'paper', smart: true, gesture: false, snap: false, guides: true, sound: saved.sound ?? true, auto: true, follow: true,
+    sel: [], tool: 'draw', mode: 'mech', theme: saved.theme ?? 'paper', smart: true, gesture: false, snap: false, guides: true, sound: saved.sound ?? true, fluidDev: saved.fluidDev ?? 'auto', auto: true, follow: true,
     mat: 'auto', thick: 0.12, gear: { module: 0.1, teeth: 20, pressure: 20, contact: false }, fluidKind: 'water',
     dbg: { colliders: false, com: false, vel: false, acc: false, force: false, contacts: false, trail: false, joints: false },
     running: false, active: false, dialog: null, toast: null, leftOpen: true, rightOpen: typeof innerWidth === 'number' ? innerWidth > 900 : true, bottomOpen: typeof innerWidth === 'number' ? innerWidth > 900 : true, bottomTab: 'chart', fps: 60,
     plot: 'vel', preset: '', track: null, example: null, challenge: null, activeLayer: 'L1', hint: '',
-    set: p => { set(p); if (p.theme || p.sound !== undefined) try { localStorage.setItem('physicslab.prefs', JSON.stringify({ theme: get().theme, sound: get().sound })) } catch { /* 私密模式 */ } },
+    set: p => { set(p); if (p.theme || p.sound !== undefined || p.fluidDev) try { localStorage.setItem('physicslab.prefs', JSON.stringify({ theme: get().theme, sound: get().sound, fluidDev: get().fluidDev })) } catch { /* 私密模式 */ } },
     edit: (f, o) => {
       const s = get(), d = f(s.doc); if (d === s.doc) return
       const now = performance.now(), merge = !!o?.merge && o.merge === mergeKey && now - mergeAt < 900; mergeKey = o?.merge ?? ''; mergeAt = now

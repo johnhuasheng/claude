@@ -11,6 +11,7 @@ import { gearGeo, tooth, rackTeeth, rackBase } from '../geometry/gear'
 import { AngleCoupling, LinearActuator, cardanDf, cardanF } from './joints'
 import { LogicEngine } from '../logic/engine'
 import { Fluid } from '../fluid/pbf'
+import type { GpuFluid } from '../fluid/gpu'
 
 PS.velocityThreshold = 0.25
 PS.maxTranslation = 4
@@ -314,11 +315,12 @@ export class SimWorld {
       if (d.type === 'hydraulic') { const c = d.cyl!, u = r.cmd ?? c.target, L = c.lo + (c.hi - c.lo) * Math.max(0, Math.min(1, u)); if (Math.abs(j.target - L) > 1e-6) { j.getBodyA().setAwake(true); j.getBodyB().setAwake(true) } j.target = L; j.speed = c.speed; j.force = c.force }
     }
   }
-  step() {
+  step() { this.before(); this.fluid.step(this.dt); this.after() }
+  private before() { this.logic.step(this.dt); this.forces(this.dt) }
+  /** 流体在 GPU 上计算的步进；计算次序与 step 相同，只是需要等待显卡返回冲量 */
+  async stepGpu(g: GpuFluid, first: boolean, last: boolean) { this.before(); const F = this.fluid; if (first) F.drain(); F.emit(this.dt); const up = first && F.dirty; F.dirty = false; await g.step(F, this.dt, up, last); F.ms = g.ms; this.after() }
+  private after() {
     const s = this.doc.settings, dt = this.dt
-    this.logic.step(dt)
-    this.forces(dt)
-    this.fluid.step(dt)
     this.world.step(dt, Math.max(1, Math.round(s.velIter * this.iterScale)), Math.max(1, Math.round(s.posIter * this.iterScale)))
     this.t += dt; this.steps++
     const inv = 1 / dt

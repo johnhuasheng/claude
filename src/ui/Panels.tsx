@@ -116,8 +116,9 @@ function FluidPanel({ id }: { id: string }) {
 }
 function FluidGlobal() {
   const F = useLab(s => s.doc.fluid), edit = useLab(s => s.edit), set = (p: any, m?: string) => edit(d => ({ ...d, fluid: { ...d.fluid, ...p } }), { merge: m }); useTick(400); const n = sim.active ? sim.snap?.fluid : null
-  return <Sec t="流体参数">{n && <div className="kv"><span>粒子</span><b>{n.n}</b><span>耗时</span><b>{fmt(n.ms)} ms</b></div>}
-    <Row l="粒子半径"><Num v={F.radius} unit="m" min={0.02} max={0.3} step={0.01} on={v => set({ radius: v })} /></Row><Row l="粒子上限"><Num v={F.max} min={100} max={20000} step={500} d={0} on={v => set({ max: Math.round(v) })} /></Row>
+  return <Sec t="流体参数">{n && <div className="kv"><span>粒子</span><b>{n.n}</b><span>每步耗时</span><b>{fmt(n.ms)} ms</b><span>计算设备</span><b>{n.dev === 'GPU' ? '显卡' : '处理器'}</b></div>}
+    <Row l="计算设备" title="自动：粒子超过 1500 且有可用显卡时用 WebGPU 计算"><select aria-label="流体计算设备" value={useLab.getState().fluidDev} onChange={e => useLab.getState().set({ fluidDev: e.target.value as any })}><option value="auto">自动</option><option value="on">显卡</option><option value="off">处理器</option></select></Row>
+    <Row l="粒子半径"><Num v={F.radius} unit="m" min={0.02} max={0.3} step={0.01} on={v => set({ radius: v })} /></Row><Row l="粒子上限"><Num v={F.max} min={100} max={100000} step={500} d={0} on={v => set({ max: Math.round(v) })} /></Row>
     <Row l="模式"><select value={F.quality} onChange={e => set({ quality: e.target.value })}><option value="fast">高性能</option><option value="fine">高精度</option></select></Row>
     {F.defs.map((q, i) => <div key={q.id} style={{ marginTop: 6 }}><Chk v={useLab.getState().fluidKind === q.id} on={() => useLab.getState().set({ fluidKind: q.id })}><span style={{ width: 11, height: 11, borderRadius: 6, background: q.color }} />{q.name}</Chk><Row l="密度"><Num v={q.density} unit="kg/m³" min={50} step={50} on={v => set({ defs: F.defs.map((x, k) => k === i ? { ...x, density: v } : x) })} /></Row><Row l="黏度系数"><Num v={q.viscosity} min={0} max={3} step={0.02} on={v => set({ defs: F.defs.map((x, k) => k === i ? { ...x, viscosity: v } : x) })} /></Row></div>)}</Sec>
 }

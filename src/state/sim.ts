@@ -1,7 +1,7 @@
 /** SimClient：渲染线程侧的仿真代理。持有实时状态（不进 React），由渲染循环驱动。 */
 import type { BodyDoc, JointDoc, SceneDoc } from '../core/model'
 import { customMaterials } from '../core/materials'
-import { SimHost, type Msg, type Snap } from '../core/sim/host'
+import { SimHost, type Msg, type Snap, type Want } from '../core/sim/host'
 import { STRIDE, type Patch, type SimEvent } from '../core/sim/world'
 import SimWorker from '../core/sim/sim.worker?worker&inline'
 
@@ -19,7 +19,7 @@ class SimClient {
   frames: Frame[] = []; scrub: Frame | null = null
   series = new Map<string, number[][]>(); probes: string[] = []; scopes = new Map<string, number[][]>()
   events: ((e: SimEvent) => void)[] = []; onSnap: (() => void)[] = []; onError: (m: string) => void = () => {}
-  want = { contacts: false, auto: true }; keys = new Set<string>()
+  want: Want = { contacts: false, auto: true }; keys = new Set<string>()
   brokenJoints = 0; shattered = 0
 
   constructor() {

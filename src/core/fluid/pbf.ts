@@ -12,14 +12,14 @@ export class Fluid {
   x!: Float32Array; y!: Float32Array; vx!: Float32Array; vy!: Float32Array; kind!: Uint8Array
   private px!: Float32Array; private py!: Float32Array; private lam!: Float32Array; private dx!: Float32Array; private dy!: Float32Array; private w!: Float32Array
   private nb!: Int32Array; private nc!: Uint8Array; private cellOf!: Int32Array; private sorted!: Int32Array; private start = new Int32Array(1)
-  private gb!: Float32Array; private tab = new Float32Array(64)
-  h = 0.1; sp = 0.1; private rho0 = 1; private acc: Record<string, number> = {}
+  private gb!: Float32Array; readonly tab = new Float32Array(64)
+  h = 0.1; sp = 0.1; rho0 = 1; /** 数组被外部改动过，GPU 需要重新上传 */ dirty = true; private acc: Record<string, number> = {}
   drained = 0; ms = 0; iters = 3
-  constructor(private W: SimWorld) { this.reload(true) }
+  constructor(readonly W: SimWorld) { this.reload(true) }
   reload(full: boolean) {
     const f = this.W.doc.fluid
     if (full || this.cap !== f.max || Math.abs(this.sp - f.radius * 2) > 1e-9) {
-      this.cap = f.max; this.n = 0; const N = f.max
+      this.cap = f.max; this.n = 0; this.dirty = true; const N = f.max
       this.x = new Float32Array(N); this.y = new Float32Array(N); this.vx = new Float32Array(N); this.vy = new Float32Array(N); this.kind = new Uint8Array(N)
       this.px = new Float32Array(N); this.py = new Float32Array(N); this.lam = new Float32Array(N); this.dx = new Float32Array(N); this.dy = new Float32Array(N); this.w = new Float32Array(N); this.gb = new Float32Array(N)
       this.nb = new Int32Array(N * MAXN); this.nc = new Uint8Array(N); this.cellOf = new Int32Array(N); this.sorted = new Int32Array(N)
@@ -40,8 +40,9 @@ export class Fluid {
   }
   add(x: number, y: number, vx: number, vy: number, k: number) { if (this.n >= this.cap) return; const i = this.n++; this.x[i] = x; this.y[i] = y; this.vx[i] = vx; this.vy[i] = vy; this.kind[i] = k }
   private kill(i: number) { const j = --this.n; this.x[i] = this.x[j]; this.y[i] = this.y[j]; this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.kind[i] = this.kind[j] }
-  private poly(r2: number) { const h2 = this.h * this.h, d = h2 - r2; return d > 0 ? 4 / (Math.PI * h2 * h2 * h2 * h2) * d * d * d : 0 }
-  step(dt: number) {
+  poly(r2: number) { const h2 = this.h * this.h, d = h2 - r2; return d > 0 ? 4 / (Math.PI * h2 * h2 * h2 * h2) * d * d * d : 0 }
+  /** 喷射器按时间步产生粒子 */
+  emit(dt: number) {
     const D = this.W.doc.fluid
     for (const e of D.emitters) if (e.on) {
       const c = Math.cos(e.a), s = Math.sin(e.a); // 不可压缩：流量不超过 口径 × 流速 能容纳的粒子数
@@ -49,7 +50,19 @@ export class Fluid {
       while (a >= 1) { a--; const u = (Math.random() - 0.5) * e.width; this.add(e.x - s * u, e.y + c * u, c * e.speed, s * e.speed, this.idx(e.fluid)) }
       this.acc[e.id] = a
     }
+  }
+  /** 排水口与越界粒子 */
+  drain() {
+    const D = this.W.doc.fluid, k0 = this.n
     for (const d of D.drains) if (d.on) for (let i = this.n - 1; i >= 0; i--) if (Math.abs(this.x[i] - d.x) < d.w / 2 && Math.abs(this.y[i] - d.y) < d.h / 2) { this.kill(i); this.drained++ }
+    for (let i = this.n - 1; i >= 0; i--) if (!(Math.abs(this.x[i]) < 300 && this.y[i] > -60 && this.y[i] < 300)) this.kill(i)
+    if (this.n !== k0) this.dirty = true
+  }
+  /** GPU 子步使用的碰撞体：范围取上次读回的粒子包围盒并留出一帧的运动余量 */
+  shapes() { this.px.set(this.x.subarray(0, this.n)); this.py.set(this.y.subarray(0, this.n)); return this.collect(1.5) }
+  push(b: Body, fx: number, fy: number, tq: number) { if (fx || fy || tq) { b.applyLinearImpulse(new Vec2(fx, fy), b.getWorldCenter(), true); b.applyAngularImpulse(tq, true) } }
+  step(dt: number) {
+    this.emit(dt); this.drain(); this.dirty = true; const D = this.W.doc.fluid
     if (!this.n) return
     const t0 = performance.now(), g = this.W.gvec(), n = this.n, { x, y, vx, vy, px, py, lam, dx, dy, w, kind, nb, nc } = this, h = this.h, h2 = h * h
     const vm = h * 0.4 / dt, ms = D.defs.map((_, k) => this.mass(k)), wm = ms.map(m => ms[0] / m)
@@ -92,7 +105,6 @@ export class Fluid {
       dx[i] = ax; dy[i] = ay
     }
     for (let i = 0; i < n; i++) { vx[i] += dx[i]; vy[i] += dy[i] }
-    for (let i = this.n - 1; i >= 0; i--) if (!(Math.abs(x[i]) < 300 && y[i] > -60 && y[i] < 300)) this.kill(i)
     this.ms = this.ms * 0.9 + (performance.now() - t0) * 0.1
   }
   /** 密度分层：等间距粒子会排成晶格而卡住，使轻液体困在壁面与底部。这里让紧邻且上重下轻的异种粒子按自由沉降的时间尺度随机换位（连同速度），粒子数与动量不变，重力势能只减不增 */
@@ -139,10 +151,10 @@ export class Fluid {
       nc[i] = k
     }
   }
-  private collect() {
+  private collect(pad = 0) {
     const { px, py, n } = this; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (let i = 0; i < n; i++) { if (px[i] < x0) x0 = px[i]; if (px[i] > x1) x1 = px[i]; if (py[i] < y0) y0 = py[i]; if (py[i] > y1) y1 = py[i] }
-    const r = this.sp, out: { b: Body; circ: boolean; vs: { x: number; y: number }[]; ns: { x: number; y: number }[]; r: number; x0: number; y0: number; x1: number; y1: number }[] = []
+    const r = this.sp + pad, out: { b: Body; circ: boolean; vs: { x: number; y: number }[]; ns: { x: number; y: number }[]; r: number; x0: number; y0: number; x1: number; y1: number }[] = []
     this.W.world.queryAABB(new AABB(new Vec2(x0 - r, y0 - r), new Vec2(x1 + r, y1 + r)), (f: Fixture) => {
       if (f.getFilterCategoryBits() === 0) return true
       const b = f.getBody(), s = f.getShape() as any

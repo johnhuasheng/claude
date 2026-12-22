@@ -12,6 +12,8 @@ import { Dialog, Num, Slide, useTick } from './bits'
 /** 当前示例的参数值（换示例时重置） */
 let params: Record<string, number> = {}
 const NODBG = { colliders: false, com: false, vel: false, acc: false, force: false, contacts: false, trail: false, joints: false }
+/** 液面高度：左侧水槽按一个粒子宽分列，取各列最高粒子的中位数，避免飞溅粒子把液面读高 */
+export const surface = (q: { n: number; p: Float32Array } | null | undefined, r: number) => { if (!q) return NaN; const m = new Map<number, number>(); for (let i = 0; i < q.n; i++) if (q.p[i * 2] < -0.2) { const c = Math.floor(q.p[i * 2] / (2 * r)); if (q.p[i * 2 + 1] > (m.get(c) ?? -Infinity)) m.set(c, q.p[i * 2 + 1]) } const y = [...m.values()].sort((a, b) => a - b); return (y[y.length >> 1] ?? NaN) + r }
 export function openExample(e: Example, p = defaults(e), keepView = false) {
   const s = useLab.getState(); params = p
   if (e.lab) { s.set({ mode: e.lab.mode, preset: e.lab.preset, dialog: null, example: e.id, challenge: null }); return }
@@ -40,7 +42,7 @@ export function liveCtx(p: Record<string, number>): Ctx {
     t: sim.snap?.t ?? 0, p, body: n => { const i = id(n); return i && (!sim.active || sim.bodies.has(i)) ? sim.pose(i) ?? doc.bodies.find(b => b.id === i)! : null },
     node: (l, i = 0) => { const n = doc.logic.nodes.find(q => q.p.label === l); return n ? sim.snap?.values[n.id]?.[i] ?? 0 : 0 }, series: n => sim.series.get(id(n) ?? '') ?? [],
     count: f => [...sim.bodies.values()].filter(b => f(b.name)).length, broken: sim.brokenJoints, energy: sim.snap?.energy ?? 0, jspeed: () => 0,
-    jforceMax: () => peak, fluidTop: () => { const q = sim.snap?.fluid; if (!q) return NaN; const y: number[] = []; for (let i = 0; i < q.n; i++) if (q.p[i * 2] < -0.2) y.push(q.p[i * 2 + 1]); y.sort((a, b) => b - a); return (y[Math.floor(y.length * 0.02)] ?? NaN) + useLab.getState().doc.fluid.radius }, fluid: sim.snap?.fluid?.n ?? 0,
+    jforceMax: () => peak, fluidTop: () => surface(sim.snap?.fluid, useLab.getState().doc.fluid.radius), fluid: sim.snap?.fluid?.n ?? 0,
   }
 }
 sim.onSnap.push(() => { const s = sim.snap!; if (s.t < 0.05) peak = 0; for (const k in s.jf) peak = Math.max(peak, Math.hypot(s.jf[k][0], s.jf[k][1])) })
