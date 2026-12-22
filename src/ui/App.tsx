@@ -14,6 +14,8 @@ import { Chk, Num, useTick, fmt } from './bits'
 import { Dialogs, ExportMenu, InfoCard } from './Dialogs'
 import { OpticsLab } from '../labs/optics/OpticsLab'
 import { EmLab } from '../labs/em/EmLab'
+import { EvoLab } from '../labs/evolution/EvoLab'
+import { GesturePanel } from '../labs/gesture/GesturePanel'
 import { loadMaterials, saveScene, get } from '../io/storage'
 
 export const inter = { current: null as Interact | null }
@@ -34,11 +36,12 @@ export function App() {
   const { theme, mode, right } = useLab(useShallow(s => ({ theme: s.theme, mode: s.mode, right: s.rightOpen })))
   useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
-  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}<Dialogs /></div>
+  const gest = useLab(q => q.gesture)
+  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
 }
-const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁']]
+const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化']]
 function Top() {
-  const s = useLab(useShallow(s => ({ running: s.running, active: s.active, past: s.past.length, future: s.future.length, theme: s.theme, mode: s.mode, right: s.rightOpen, ts: s.doc.settings.timeScale, set: s.set, undo: s.undo, redo: s.redo, play: s.play, pause: s.pause, reset: s.reset, step: s.stepOnce, edit: s.edit }))), [menu, setMenu] = useState<{ x: number; k: string } | null>(null)
+  const s = useLab(useShallow(s => ({ running: s.running, active: s.active, past: s.past.length, future: s.future.length, theme: s.theme, mode: s.mode, gesture: s.gesture, right: s.rightOpen, ts: s.doc.settings.timeScale, set: s.set, undo: s.undo, redo: s.redo, play: s.play, pause: s.pause, reset: s.reset, step: s.stepOnce, edit: s.edit }))), [menu, setMenu] = useState<{ x: number; k: string } | null>(null)
   const open = (k: string) => (e: React.MouseEvent) => { const x = e.currentTarget.getBoundingClientRect().left; setMenu(menu?.k === k ? null : { x: Math.min(x, innerWidth - 230), k }) }
   return <header className="top"><div className="logo"><Ico.logo size={24} /><span>PhysicsLab</span></div><nav className="tabs" aria-label="实验室">{MODES.map(([k, n]) => <button key={k} aria-pressed={s.mode === k} data-mode={k} onClick={() => { s.pause(); s.set({ mode: k, preset: '' }) }}>{n}</button>)}</nav>
     {s.mode === 'mech' && <><button className="ib play" onClick={s.running ? s.pause : s.play} title="运行或暂停 Enter">{s.running ? <Pause size={16} /> : <Play size={16} />}{s.running ? '暂停' : '运行'}</button><button className="ib" title="单步 ." onClick={s.step}><StepForward size={18} /></button><button className="ib" title="重置到初始状态 0" disabled={!s.active} onClick={s.reset}><RotateCcw size={18} /></button>
@@ -46,7 +49,7 @@ function Top() {
       <button className="ib" title="撤销 Ctrl+Z" disabled={!s.past} onClick={s.undo}><Undo2 size={18} /></button><button className="ib" title="重做 Ctrl+Y" disabled={!s.future} onClick={s.redo}><Redo2 size={18} /></button><span className="sep" />
       <button className="ib" title="新建场景" onClick={() => { s.set({ example: null, challenge: null }); useLab.getState().loadDoc(emptyScene()); s.set({ tool: 'draw' }); stage.current?.fit() }}><Plus size={18} /></button><button className="ib" title="保存 Ctrl+S" onClick={() => s.set({ dialog: 'save' })}><SaveI size={18} /></button><button className="ib" title="打开 Ctrl+O" onClick={() => s.set({ dialog: 'open' })}><FolderOpen size={18} /></button><button className="ib" title="导出" aria-label="导出" onClick={open('export')}><Download size={18} /></button>
       <button className="ib" onClick={() => s.set({ dialog: 'library' })} title="示例场景"><Library size={18} />示例</button></>}
-    <span className="grow" /><button className="ib" title="视觉主题" aria-label="视觉主题" onClick={open('theme')}><Palette size={18} /></button>
+    <span className="grow" /><button className="ib" title="手势控制" aria-pressed={s.gesture} onClick={() => s.set({ gesture: !s.gesture })}><Hand size={18} /></button><button className="ib" title="视觉主题" aria-label="视觉主题" onClick={open('theme')}><Palette size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="缩放到全部内容 Home" onClick={() => stage.current?.fit()}><Focus size={18} /></button>}<button className="ib" title="全屏" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => useLab.getState().say('此环境不允许全屏', true)) }}><Maximize size={18} /></button><button className="ib" title="操作教程" onClick={() => s.set({ dialog: 'help' })}><HelpCircle size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="属性面板" aria-pressed={s.right} onClick={() => s.set({ rightOpen: !s.right })}><PanelRight size={18} /></button>}
     {menu && <><div style={{ position: 'fixed', inset: 0, zIndex: 29 }} onClick={() => setMenu(null)} /><div className="menu" style={{ left: Math.max(6, menu.x), top: 48 }} onClick={() => setMenu(null)}>{menu.k === 'theme' ? ([['paper', '工程绘图纸', '#f2f4ef'], ['dark', '工业设计深色', '#16181a'], ['real', '机械实验室', '#a9b3ae']] as [Theme, string, string][]).map(([k, n, c]) => <button key={k} onClick={() => s.set({ theme: k })}><i style={{ width: 16, height: 16, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />{n}{s.theme === k && <kbd>当前</kbd>}</button>) : <ExportMenu />}</div></>}
