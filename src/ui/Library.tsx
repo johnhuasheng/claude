@@ -18,7 +18,7 @@ export function openExample(e: Example, p = defaults(e), keepView = false) {
   const d = e.build!(p), run = keepView && s.running; s.loadDoc(d)
   const ids = (e.watch ?? []).map(n => d.bodies.find(b => b.name === n)?.id).filter(Boolean) as string[]
   s.set({ mode: 'mech', dialog: null, example: e.id, challenge: null, plot: e.plot ?? 'vel', dbg: { ...NODBG, ...e.dbg }, bottomTab: 'chart', follow: true, track: FOLLOW.includes(e.id) ? ids[0] : null })
-  sim.probe(ids); peak = 0; if (!keepView) requestAnimationFrame(() => { const g = stage.current; if (!g) return; g.fit(); const b = FOLLOW.includes(e.id) && d.bodies.find(b => b.id === ids[0]); if (b) g.view = { x: b.x + 2, y: b.y + 1.2, zoom: Math.max(g.view.zoom, Math.min(g.W / 13, g.H / 6)) } }); if (run) s.play()
+  sim.probe(ids); peak = 0; if (!keepView) requestAnimationFrame(() => { const g = stage.current; if (!g) return; g.fit(); const b = FOLLOW.includes(e.id) && d.bodies.find(b => b.id === ids[0]); if (b) g.view = { x: b.x + 2, y: b.y + 1.2, zoom: Math.min(g.W / 13, g.H / 6) } }); if (run) s.play()
 }
 export function Thumb({ d }: { d: SceneDoc }) {
   const p = useMemo(() => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const q = d.bodies.map(b => { const c = Math.cos(b.a), s = Math.sin(b.a), o = outline(b.shape).map(p => [b.x + c * p.x - s * p.y, b.y + s * p.x + c * p.y]); for (const [x, y] of o) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) } return { id: b.id, d: o.map((v, i) => (i ? 'L' : 'M') + v[0].toFixed(2) + ' ' + (-v[1]).toFixed(2)).join('') + 'Z', f: b.color ?? material(b.material).color } }); const w = Math.min(x1 - x0, 22); return { q, vb: `${x0 - 0.3} ${-y1 - 0.3} ${w + 0.6} ${y1 - y0 + 0.6}`, sw: Math.max(w / 180, (y1 - y0) / 92) } }, [d])
@@ -26,7 +26,7 @@ export function Thumb({ d }: { d: SceneDoc }) {
 }
 const LabThumb = ({ k }: { k: string }) => <svg viewBox="0 0 178 92" aria-hidden fill="none" strokeWidth="2">{k === '29' ? <><path d="M20 60 78 48" stroke="var(--ink)" /><path d="m62 72 27-48 27 48z" stroke="var(--ink)" fill="var(--soft)" />{['#d1432f', '#d98324', '#c9b52b', '#3f9a53', '#2e7fc0', '#6a4bb5'].map((c, i) => <path key={c} d={`M101 48 166 ${52 + i * 6}`} stroke={c} />)}</> : k === '28' ? <><path d="M14 20H150V70H60" stroke="#d1432f" /><path d="m142 12 16 16M142 78l16-16" stroke="var(--ink)" strokeWidth="4" /><path d="M96 34v52" stroke="var(--dim)" strokeWidth="6" /></> : <><path d="M10 80H168" stroke="var(--ink)" /><rect x="70" y="34" width="38" height="14" rx="3" stroke="var(--ink)" fill="var(--soft)" /><path d="m74 48-10 16 6 15M104 48l12 14-4 17" stroke="var(--acc)" strokeWidth="5" strokeLinecap="round" /></>}</svg>
 /** 行驶类示例由镜头跟随主物体 */
-const FOLLOW = ['17', '18', '19', '20', '22']
+const FOLLOW = ['17', '18', '19', '20', '22', '32']
 const thumbs = new Map<string, SceneDoc>()
 export function LibraryDlg({ close }: { close: () => void }) {
   const cats = ['全部', ...new Set(EXAMPLES.map(e => e.cat))], [c, setC] = useState('全部')
@@ -40,7 +40,7 @@ export function liveCtx(p: Record<string, number>): Ctx {
     t: sim.snap?.t ?? 0, p, body: n => { const i = id(n); return i && (!sim.active || sim.bodies.has(i)) ? sim.pose(i) ?? doc.bodies.find(b => b.id === i)! : null },
     node: (l, i = 0) => { const n = doc.logic.nodes.find(q => q.p.label === l); return n ? sim.snap?.values[n.id]?.[i] ?? 0 : 0 }, series: n => sim.series.get(id(n) ?? '') ?? [],
     count: f => [...sim.bodies.values()].filter(b => f(b.name)).length, broken: sim.brokenJoints, energy: sim.snap?.energy ?? 0, jspeed: () => 0,
-    jforceMax: () => peak, fluid: sim.snap?.fluid?.n ?? 0,
+    jforceMax: () => peak, fluidTop: () => { const q = sim.snap?.fluid; if (!q) return NaN; const y: number[] = []; for (let i = 0; i < q.n; i++) if (q.p[i * 2] < -0.2) y.push(q.p[i * 2 + 1]); y.sort((a, b) => b - a); return (y[Math.floor(y.length * 0.02)] ?? NaN) + useLab.getState().doc.fluid.radius }, fluid: sim.snap?.fluid?.n ?? 0,
   }
 }
 sim.onSnap.push(() => { const s = sim.snap!; if (s.t < 0.05) peak = 0; for (const k in s.jf) peak = Math.max(peak, Math.hypot(s.jf[k][0], s.jf[k][1])) })

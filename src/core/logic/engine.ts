@@ -87,6 +87,7 @@ export class LogicEngine {
         case 'mix': o[0] = (hi(I(0)) ? I(1, +p.a || 0) : I(2, +p.b || 0)); break
         // —— 执行器
         case 'motor': { const j = w.joints.get(p.joint); if (!j) break; if (wired(1) && !hi(I(1))) { j.cmd = 0; j.torqueCmd = undefined; if (p.free) j.torqueCmd = 0; break } if (p.mode === 'torque') { const u = I(0) * (+p.gain || 1); j.cmd = Math.sign(u) * 3000; j.torqueCmd = Math.abs(u); } else { j.cmd = wired(0) ? I(0) * (+p.gain || 1) : undefined; j.torqueCmd = undefined } break }
+        case 'dcmotor': { const j = w.joints.get(p.joint); if (!j) break; const U = Math.max(-p.Um, Math.min(p.Um, I(0))), om = w.jointSpeed(p.joint), L = Math.max(1e-5, +p.L); s.i = ((s.i ?? 0) + dt / L * (U - p.K * om)) / (1 + dt * p.R / L); const T = p.K * s.i; j.cmd = Math.sign(T) * 3000; j.torqueCmd = Math.abs(T); o[0] = s.i; o[1] = om * 30 / Math.PI; break }
         case 'cyl': { const j = w.joints.get(p.joint); if (j) j.cmd = Math.max(0, Math.min(1, I(0))); break }
         case 'brake': { const j = w.joints.get(p.joint); if (j) j.brake = hi(I(0)); break }
         case 'switch': { const on = hi(I(0)) !== !!p.inv; if (s.on !== on) { s.on = on; w.setJointEnabled(p.joint, on) } break }

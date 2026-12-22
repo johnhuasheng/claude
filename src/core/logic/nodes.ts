@@ -34,6 +34,7 @@ export const NODE_TYPES: Record<string, NodeType> = {
   math: { name: '数值运算', cat: '逻辑', ins: ['a', 'b'], outs: ['y'], def: { op: '+', v: 0 }, params: [{ k: 'op', label: '运算', type: 'select', opts: ['+', '-', '×', '÷', 'min', 'max', 'abs', 'sin', 'clamp', 'mod', '∫', 'd/dt'] }, n('v', 'b 未接时的值')], help: '加减乘除、限幅、积分、微分等' },
   mix: { name: '选择器', cat: '逻辑', ins: ['sel', 'a', 'b'], outs: ['y'], def: { a: 1, b: 0 }, params: [n('a', 'a 缺省'), n('b', 'b 缺省')], help: 'sel 为 1 输出 a，否则输出 b' },
   motor: { name: '电机驱动', cat: '执行器', ins: ['给定', '使能'], outs: [], def: { mode: 'speed', gain: 1, free: false }, params: [J, { k: 'mode', label: '模式', type: 'select', opts: ['speed', 'torque'] }, n('gain', '增益')], help: '转速(rpm，逆时针为正)或力矩(N·m)给定；滑动关节为 m/s' },
+  dcmotor: { name: '直流电机', cat: '执行器', ins: ['电压 V'], outs: ['电流 A', '转速 rpm'], def: { R: 0.5, L: 0.05, K: 2, Um: 400 }, params: [J, n('R', '电枢电阻', 'Ω'), n('L', '电枢电感', 'H', 0.01), n('K', '转矩常数', 'N·m/A'), n('Um', '电压限幅', 'V', 10)], help: '求解 L·di/dt = U − R·i − K·ω，输出力矩 K·i 驱动转动关节，可做电流、转速双闭环' },
   cyl: { name: '直线执行器', cat: '执行器', ins: ['行程'], outs: [], def: {}, params: [J], help: '液压缸目标行程 0..1' },
   brake: { name: '制动器', cat: '执行器', ins: ['制动'], outs: [], def: {}, params: [J], help: '抱死转动关节' },
   switch: { name: '连接开关', cat: '执行器', ins: ['接通'], outs: [], def: { inv: false }, params: [J, { k: 'inv', label: '反相', type: 'bool' }], help: '接通或断开一个连接件' },

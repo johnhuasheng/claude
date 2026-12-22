@@ -12,6 +12,7 @@ export class Fluid {
   x!: Float32Array; y!: Float32Array; vx!: Float32Array; vy!: Float32Array; kind!: Uint8Array
   private px!: Float32Array; private py!: Float32Array; private lam!: Float32Array; private dx!: Float32Array; private dy!: Float32Array; private w!: Float32Array
   private nb!: Int32Array; private nc!: Uint8Array; private cellOf!: Int32Array; private sorted!: Int32Array; private start = new Int32Array(1)
+  private gb!: Float32Array; private tab = new Float32Array(64)
   h = 0.1; sp = 0.1; private rho0 = 1; private acc: Record<string, number> = {}
   drained = 0; ms = 0; iters = 3
   constructor(private W: SimWorld) { this.reload(true) }
@@ -20,12 +21,13 @@ export class Fluid {
     if (full || this.cap !== f.max || Math.abs(this.sp - f.radius * 2) > 1e-9) {
       this.cap = f.max; this.n = 0; const N = f.max
       this.x = new Float32Array(N); this.y = new Float32Array(N); this.vx = new Float32Array(N); this.vy = new Float32Array(N); this.kind = new Uint8Array(N)
-      this.px = new Float32Array(N); this.py = new Float32Array(N); this.lam = new Float32Array(N); this.dx = new Float32Array(N); this.dy = new Float32Array(N); this.w = new Float32Array(N)
+      this.px = new Float32Array(N); this.py = new Float32Array(N); this.lam = new Float32Array(N); this.dx = new Float32Array(N); this.dy = new Float32Array(N); this.w = new Float32Array(N); this.gb = new Float32Array(N)
       this.nb = new Int32Array(N * MAXN); this.nc = new Uint8Array(N); this.cellOf = new Int32Array(N); this.sorted = new Int32Array(N)
       this.sp = f.radius * 2; this.h = this.sp * 2.1
       // 以规则六角排布的核函数求和标定静止数密度
       let r = 0; const s = this.sp; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const d = Math.hypot((i + (j & 1) / 2) * s, j * s * 0.8660254); if (d < this.h) r += this.poly(d * d) }
       this.rho0 = r
+      for (let q = 0; q < 64; q++) { const d = (q + 0.5) / 64 * this.h; let t = 0; for (let j = 0; j < 4; j++) for (let i = -4; i <= 4; i++) { const e = Math.hypot((i + (j & 1) / 2) * s, d + s / 2 + j * s * 0.8660254); t += this.poly(e * e) } this.tab[q] = t }
       for (const b of f.blocks) this.fill(b.x, b.y, b.w, b.h, this.idx(b.fluid))
     }
     this.iters = f.quality === 'fine' ? 6 : 3
@@ -55,11 +57,11 @@ export class Fluid {
       px[i] = x[i] + vx[i] * dt; py[i] = y[i] + vy[i] * dt; w[i] = wm[kind[i]] ?? 1
     }
     this.neighbors()
-    const cand = this.collect()
+    const cand = this.collect(); this.wall(cand); const gb = this.gb
     const k6 = 4 / (Math.PI * h2 ** 4), kg = -30 / (Math.PI * h ** 5), r0 = this.rho0, eps = 30 / h2 * 0.02, wq = this.poly((0.2 * h) ** 2)
     for (let it = 0; it < this.iters; it++) {
       for (let i = 0; i < n; i++) {
-        let rho = k6 * h2 * h2 * h2, gx = 0, gy = 0, sum = 0; const o = i * MAXN
+        let rho = k6 * h2 * h2 * h2 + gb[i], gx = 0, gy = 0, sum = 0; const o = i * MAXN
         for (let q = 0; q < nc[i]; q++) {
           const j = nb[o + q], ax = px[i] - px[j], ay = py[i] - py[j], r2 = ax * ax + ay * ay; if (r2 >= h2) continue
           const d = h2 - r2; rho += k6 * d * d * d; const r = Math.sqrt(r2) + 1e-9, k = kg * (h - r) * (h - r) / r / r0
@@ -90,6 +92,19 @@ export class Fluid {
     for (let i = 0; i < n; i++) { vx[i] += dx[i]; vy[i] += dy[i] }
     for (let i = this.n - 1; i >= 0; i--) if (!(Math.abs(x[i]) < 300 && y[i] > -60 && y[i] < 300)) this.kill(i)
     this.ms = this.ms * 0.9 + (performance.now() - t0) * 0.1
+  }
+  /** 壁面虚粒子密度：壁内按同一六角排布填充时对粒子的核函数贡献，避免近壁粒子过密而使浮力偏小 */
+  private wall(cand: ReturnType<Fluid['collect']>) {
+    const { px, py, n, gb, h, tab } = this, max = tab[0] * 1.5; gb.fill(0, 0, n)
+    for (const c of cand) for (let i = 0; i < n; i++) {
+      const X = px[i], Y = py[i]; if (X < c.x0 - h || X > c.x1 + h || Y < c.y0 - h || Y > c.y1 + h) continue; let d: number
+      if (c.circ) d = Math.hypot(X - c.vs[0].x, Y - c.vs[0].y) - c.r
+      else {
+        let k = 0; d = -Infinity; for (let q = 0; q < c.vs.length; q++) { const v = (X - c.vs[q].x) * c.ns[q].x + (Y - c.vs[q].y) * c.ns[q].y; if (v > d) { d = v; k = q } }
+        if (d > 0) { const a = c.vs[k], b = c.vs[(k + 1) % c.vs.length], ex = b.x - a.x, ey = b.y - a.y, t = ((X - a.x) * ex + (Y - a.y) * ey) / (ex * ex + ey * ey), q = t < 0 ? a : t > 1 ? b : null; if (q) d = Math.hypot(X - q.x, Y - q.y) }
+      }
+      if (d < h) gb[i] = Math.min(max, gb[i] + tab[Math.max(0, Math.min(63, Math.floor(d / h * 64)))])
+    }
   }
   private neighbors() {
     const { px, py, n, h, nb, nc, cellOf, sorted } = this
