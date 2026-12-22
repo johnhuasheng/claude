@@ -44,7 +44,8 @@ export class Fluid {
   step(dt: number) {
     const D = this.W.doc.fluid
     for (const e of D.emitters) if (e.on) {
-      const c = Math.cos(e.a), s = Math.sin(e.a); let a = (this.acc[e.id] ?? 0) + e.rate * dt
+      const c = Math.cos(e.a), s = Math.sin(e.a); // 不可压缩：流量不超过 口径 × 流速 能容纳的粒子数
+      const cap = Math.max(0.1, e.speed) * e.width / (this.sp * this.sp * 0.8660254); let a = (this.acc[e.id] ?? 0) + Math.min(e.rate, cap) * dt
       while (a >= 1) { a--; const u = (Math.random() - 0.5) * e.width; this.add(e.x - s * u, e.y + c * u, c * e.speed, s * e.speed, this.idx(e.fluid)) }
       this.acc[e.id] = a
     }
@@ -57,6 +58,7 @@ export class Fluid {
       px[i] = x[i] + vx[i] * dt; py[i] = y[i] + vy[i] * dt; w[i] = wm[kind[i]] ?? 1
     }
     this.neighbors()
+    if (D.defs.length > 1) this.settle(dt, g.x, g.y, D.defs.map(d => d.density))
     const cand = this.collect(); this.wall(cand); const gb = this.gb
     const k6 = 4 / (Math.PI * h2 ** 4), kg = -30 / (Math.PI * h ** 5), r0 = this.rho0, eps = 30 / h2 * 0.02, wq = this.poly((0.2 * h) ** 2)
     for (let it = 0; it < this.iters; it++) {
@@ -92,6 +94,15 @@ export class Fluid {
     for (let i = 0; i < n; i++) { vx[i] += dx[i]; vy[i] += dy[i] }
     for (let i = this.n - 1; i >= 0; i--) if (!(Math.abs(x[i]) < 300 && y[i] > -60 && y[i] < 300)) this.kill(i)
     this.ms = this.ms * 0.9 + (performance.now() - t0) * 0.1
+  }
+  /** 密度分层：等间距粒子会排成晶格而卡住，使轻液体困在壁面与底部。这里让紧邻且上重下轻的异种粒子按自由沉降的时间尺度随机换位（连同速度），粒子数与动量不变，重力势能只减不增 */
+  private settle(dt: number, gx: number, gy: number, den: number[]) {
+    const G = Math.hypot(gx, gy); if (G < 1e-6) return; const { px, py, vx, vy, kind, nb, nc, n } = this, s = this.sp, m2 = (1.35 * s) ** 2
+    for (let i = 0; i < n; i++) {
+      if (!nc[i]) continue; const j = nb[i * MAXN + Math.floor(Math.random() * nc[i])], a = den[kind[i]], b = den[kind[j]]; if (a <= b) continue
+      const ex = px[i] - px[j], ey = py[i] - py[j]; if (ex * ex + ey * ey > m2) continue; const up = -(ex * gx + ey * gy) / G; if (up < 0.15 * s) continue
+      if (Math.random() < dt * nc[i] * Math.sqrt(G * (a - b) / (a + b) / s) * 0.5) { const k = kind[i]; kind[i] = kind[j]; kind[j] = k; const u = vx[i], v = vy[i]; vx[i] = vx[j]; vy[i] = vy[j]; vx[j] = u; vy[j] = v; const X = px[i] - this.x[i], Y = py[i] - this.y[i]; this.x[i] = px[i] - (px[j] - this.x[j]); this.y[i] = py[i] - (py[j] - this.y[j]); this.x[j] = px[j] - X; this.y[j] = py[j] - Y; const w = this.w[i]; this.w[i] = this.w[j]; this.w[j] = w }
+    }
   }
   /** 壁面虚粒子密度：壁内按同一六角排布填充时对粒子的核函数贡献，避免近壁粒子过密而使浮力偏小 */
   private wall(cand: ReturnType<Fluid['collect']>) {

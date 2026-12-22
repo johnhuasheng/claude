@@ -8,7 +8,7 @@ export async function start({ w = 1440, h = 860, touch = false, args = [] } = {}
   await mkdir('e2e/out', { recursive: true })
   const srv = createServer(async (q, r) => { const p = decodeURIComponent(q.url.split('?')[0]); try { const b = await readFile(join('dist', p === '/' ? 'index.html' : p)); r.writeHead(200, { 'content-type': MIME[extname(p)] ?? (p === '/' ? 'text/html' : 'application/octet-stream') }); r.end(b) } catch { r.writeHead(404); r.end() } })
   await new Promise(ok => srv.listen(0, ok)); const url = `http://localhost:${srv.address().port}/`
-  const br = await chromium.launch({ executablePath: process.env.CHROME || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', ...args] })
+  const br = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8' }, executablePath: process.env.CHROME || (existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: ['--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', ...args] })
   const ctx = await br.newContext({ viewport: { width: w, height: h }, hasTouch: touch, acceptDownloads: true, permissions: [] }), page = await ctx.newPage(), errors = []
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) }); page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()) }); page.on('pageerror', e => errors.push('pageerror ' + e.message))
   await page.goto(url); await page.waitForFunction(() => globalThis.__lab?.inter, null, { timeout: 20000 })

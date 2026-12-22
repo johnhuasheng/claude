@@ -1,6 +1,6 @@
 /** 画布渲染器（PixiJS / WebGL）。只读取文档与 SimClient 的实时位姿，不参与物理。 */
 import 'pixi.js/unsafe-eval'
-import { Application, BlurFilter, ColorMatrixFilter, Container, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture } from 'pixi.js'
+import { Application, BlurFilter, ColorMatrixFilter, Container, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture, Rectangle } from 'pixi.js'
 import type { BodyDoc, JointDoc, P } from '../core/model'
 import { material } from '../core/materials'
 import { aabb, outline, radius } from '../core/geometry/shape'
@@ -116,7 +116,8 @@ export class Stage {
     while (P.length < n) { const p = new Particle({ texture: this.dot, anchorX: 0.5, anchorY: 0.5 }); P.push(p); this.fluidC.addParticle(p) }
     if (P.length > n) { this.fluidC.removeParticles(n, P.length); P.length = n }
     for (let i = 0; i < n; i++) { const p = P[i]; p.x = f!.p[2 * i]; p.y = f!.p[2 * i + 1]; p.scaleX = p.scaleY = s; p.tint = cols[f!.k[i]] ?? cols[0] }
-    this.fluidC.update(); this.blur.strength = Math.max(1, d.radius * this.view.zoom * 0.55); this.fluidWrap.filters = this.quality > 0.6 ? [this.blur, this.cm] : []; this.fluidWrap.alpha = 0.82
+    const A = this.toWorld(0, this.H), W2 = this.W / this.view.zoom, H2 = this.H / this.view.zoom // 粒子容器没有自动包围盒，滤镜区域需显式给出
+    this.fluidWrap.filterArea = new Rectangle(A.x, A.y, W2, H2); this.fluidC.update(); this.blur.strength = Math.max(1, d.radius * this.view.zoom * 0.55); this.fluidWrap.filters = this.quality > 0.6 ? [this.blur, this.cm] : []; this.fluidWrap.alpha = 0.82
   }
   private drawZones(px: number) {
     const g = this.zones, st = useLab.getState(), pal = PAL[st.theme], F = st.doc.fluid; g.clear()

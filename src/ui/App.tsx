@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronsLeftRight, Circle, Eraser, FolderOpen, Hand, HelpCircle, Library, Maximize, MousePointer2, Palette, PanelRight, Pause, Play, Redo2, RotateCcw, Ruler, Save as SaveI, Square, StepForward, Undo2, Focus, Download, Plus } from 'lucide-react'
-import { groupSel, useLab, type Theme, type Tool } from '../state/store'
+import { groupSel, useLab, type Mode, type Theme, type Tool } from '../state/store'
 import { sim } from '../state/sim'
 import { emptyScene } from '../core/model'
 import { Stage, stage } from '../render/stage'
@@ -12,6 +12,8 @@ import { RightPanel, Rulers } from './Panels'
 import { Bottom } from './Bottom'
 import { Chk, Num, useTick, fmt } from './bits'
 import { Dialogs, ExportMenu, InfoCard } from './Dialogs'
+import { OpticsLab } from '../labs/optics/OpticsLab'
+import { EmLab } from '../labs/em/EmLab'
 import { loadMaterials, saveScene, get } from '../io/storage'
 
 export const inter = { current: null as Interact | null }
@@ -32,12 +34,13 @@ export function App() {
   const { theme, mode, right } = useLab(useShallow(s => ({ theme: s.theme, mode: s.mode, right: s.rightOpen })))
   useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
-  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}<Dialogs /></div>
+  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}<Dialogs /></div>
 }
+const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁']]
 function Top() {
   const s = useLab(useShallow(s => ({ running: s.running, active: s.active, past: s.past.length, future: s.future.length, theme: s.theme, mode: s.mode, right: s.rightOpen, ts: s.doc.settings.timeScale, set: s.set, undo: s.undo, redo: s.redo, play: s.play, pause: s.pause, reset: s.reset, step: s.stepOnce, edit: s.edit }))), [menu, setMenu] = useState<{ x: number; k: string } | null>(null)
   const open = (k: string) => (e: React.MouseEvent) => { const x = e.currentTarget.getBoundingClientRect().left; setMenu(menu?.k === k ? null : { x: Math.min(x, innerWidth - 230), k }) }
-  return <header className="top"><div className="logo"><Ico.logo size={24} /><span>PhysicsLab</span></div>
+  return <header className="top"><div className="logo"><Ico.logo size={24} /><span>PhysicsLab</span></div><nav className="tabs" aria-label="实验室">{MODES.map(([k, n]) => <button key={k} aria-pressed={s.mode === k} data-mode={k} onClick={() => { s.pause(); s.set({ mode: k, preset: '' }) }}>{n}</button>)}</nav>
     {s.mode === 'mech' && <><button className="ib play" onClick={s.running ? s.pause : s.play} title="运行或暂停 Enter">{s.running ? <Pause size={16} /> : <Play size={16} />}{s.running ? '暂停' : '运行'}</button><button className="ib" title="单步 ." onClick={s.step}><StepForward size={18} /></button><button className="ib" title="重置到初始状态 0" disabled={!s.active} onClick={s.reset}><RotateCcw size={18} /></button>
       <select aria-label="时间倍率" title="时间倍率" style={{ width: 66 }} value={s.ts} onChange={e => s.edit(d => ({ ...d, settings: { ...d.settings, timeScale: +e.target.value } }), { merge: 'ts' })}>{[...new Set([0.1, 0.25, 0.5, 1, 2, 4, 8, 16, s.ts])].sort((a, b) => a - b).map(v => <option key={v} value={v}>{v}×</option>)}</select><span className="sep" />
       <button className="ib" title="撤销 Ctrl+Z" disabled={!s.past} onClick={s.undo}><Undo2 size={18} /></button><button className="ib" title="重做 Ctrl+Y" disabled={!s.future} onClick={s.redo}><Redo2 size={18} /></button><span className="sep" />
