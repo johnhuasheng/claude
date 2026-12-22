@@ -1,7 +1,7 @@
 {
   "name": "physicslab",
   "productName": "PhysicsLab",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "无限物理实验室：手绘式交互物理沙盒",
   "private": true,
   "type": "module",

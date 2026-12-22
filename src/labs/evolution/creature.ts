@@ -19,14 +19,11 @@ export function terrain(goal: Goal): { x: number; y: number }[] {
 }
 export function heightAt(t: { x: number; y: number }[], x: number) { let lo = 1, hi = t.length - 1; if (x <= t[1].x) return t[1].y; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m].x <= x) lo = m; else hi = m } const a = t[lo], b = t[hi]; return a.y + (b.y - a.y) * clamp((x - a.x) / (b.x - a.x || 1), 0, 1) }
 /* ---------- 网络 ---------- */
+import { Net } from './net'
 export const nIn = (b: Seg[]) => 11 + (b.length - 1) * 2 + b.length
 export const nW = (b: Seg[], h: number) => h * (nIn(b) + 1) + (b.length - 1) * (h + 1)
 export const IN_NAMES = (b: Seg[]) => ['躯干 sin', '躯干 cos', '躯干角速度', '水平速度', '竖直速度', '离地高度', '节拍 sin', '节拍 cos', '前方 0.4 m', '前方 0.9 m', '前方 1.5 m', ...b.slice(1).flatMap((_, i) => [`关节${i + 1} 角度`, `关节${i + 1} 角速度`]), ...b.map((_, i) => i ? `肢体${i} 触地` : '躯干触地')]
-export class Net {
-  inp: Float64Array; hid: Float64Array; out: Float64Array
-  constructor(public w: number[], public ni: number, public nh: number, public no: number) { this.inp = new Float64Array(ni); this.hid = new Float64Array(nh); this.out = new Float64Array(no) }
-  run() { const { w, inp, hid, out, ni, nh, no } = this; let k = 0; for (let j = 0; j < nh; j++) { let s = w[k++]; for (let i = 0; i < ni; i++) s += w[k++] * inp[i]; hid[j] = Math.tanh(s) } for (let j = 0; j < no; j++) { let s = w[k++]; for (let i = 0; i < nh; i++) s += w[k++] * hid[i]; out[j] = Math.tanh(s) } }
-}
+export { Net } from './net'
 /* ---------- 身体 ---------- */
 const seg = (p: number, t: number, a: number, len: number, w: number, lo = -50, hi = 50, tq = 70): Seg => ({ p, t, a: a * D, len, w, lo: lo * D, hi: hi * D, tq })
 export const BODIES: [string, string, () => Seg[]][] = [
