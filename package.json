@@ -1,8 +1,8 @@
 {
   "name": "physicslab",
   "productName": "PhysicsLab",
-  "version": "0.1.0",
-  "description": "无限物理实验室 —— 手绘式交互物理沙盒",
+  "version": "1.0.0",
+  "description": "无限物理实验室：手绘式交互物理沙盒",
   "private": true,
   "type": "module",
   "main": "electron/main.cjs",
@@ -14,8 +14,10 @@
     "test": "vitest run",
     "e2e": "node e2e/run.mjs",
     "desktop": "vite build && electron .",
-    "dist:win": "vite build && electron-builder --win nsis portable --x64",
-    "dist:dir": "vite build && electron-builder --dir"
+    "dist:win": "vite build && electron-builder --win --x64",
+    "dist:dir": "vite build && electron-builder --dir",
+    "start": "electron .",
+    "setup": "vite build && electron ."
   },
   "license": "MIT",
   "dependencies": {
@@ -46,5 +48,6 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
-  }
+  },
+  "author": "PhysicsLab"
 }
