@@ -40,7 +40,7 @@ export function Bottom() {
     <div className={'bp' + (tall ? ' tall' : '')}>{tab === 'chart' ? <ChartTab /> : tab === 'table' ? <TableTab /> : tab === 'logic' ? <LogicEditor /> : <ScopeTab />}</div></>}</footer>
 }
 function ChartTab() {
-  const [p, setP] = useState('vel'), [w, setW] = useState(10), sel = useLab(s => s.sel), doc = useLab(s => s.doc); const ids = sel.filter(i => doc.bodies.some(b => b.id === i)).slice(0, 4), plot = PLOTS.find(q => q.id === p)!
+  const p = useLab(s => s.plot), setP = (v: string) => useLab.setState({ plot: v }), [w, setW] = useState(10), sel = useLab(s => s.sel), doc = useLab(s => s.doc); const ids = sel.filter(i => doc.bodies.some(b => b.id === i)).slice(0, 4), plot = PLOTS.find(q => q.id === p)!
   return <div className="chart"><div className="side">{PLOTS.map(q => <Chk key={q.id} v={p === q.id} on={() => setP(q.id)}>{q.name}</Chk>)}<div className="row"><label>时间窗</label><select value={w} onChange={e => setW(+e.target.value)}>{[5, 10, 30, 0].map(x => <option key={x} value={x}>{x ? x + ' s' : '全部'}</option>)}</select></div><div className="btns"><button className="btn" onClick={exportCSV}><Download size={14} />CSV</button><button className="btn" onClick={exportXLSX}><Download size={14} />Excel</button></div></div><LiveChart id="main-chart" get={() => tracesOf(p, ids.length ? ids : sim.probes)} window={plot.x ? undefined : w || undefined} equal={!!plot.x} /></div>
 }
 function TableTab() {

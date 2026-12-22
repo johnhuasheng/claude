@@ -11,6 +11,7 @@ import { dist } from '../core/geometry/poly'
 import { swatch } from '../render/textures'
 import { stage } from '../render/stage'
 import { defaultMotor } from '../render/interact'
+import { ExampleCard, wide } from './Library'
 import { Chk, Num, Row, Sec, Slide, fmt, useTick } from './bits'
 import { saveMaterials } from '../io/storage'
 
@@ -20,7 +21,7 @@ export function RightPanel() {
   const bodies = sel.map(i => doc.bodies.find(b => b.id === i) ?? (active ? sim.bodies.get(i) : undefined)).filter(Boolean) as BodyDoc[]
   const joint = sel.length === 1 ? doc.joints.find(j => j.id === sel[0]) : undefined
   const fl = sel.length === 1 && [...doc.fluid.blocks, ...doc.fluid.emitters, ...doc.fluid.drains].some(x => x.id === sel[0])
-  return <aside className="right">{bodies.length ? <BodyPanel bodies={bodies} /> : joint ? <JointPanel j={joint} /> : fl ? <FluidPanel id={sel[0]} /> : <WorldPanel />}</aside>
+  return <aside className="right">{wide() && <ExampleCard dock />}{bodies.length ? <BodyPanel bodies={bodies} /> : joint ? <JointPanel j={joint} /> : fl ? <FluidPanel id={sel[0]} /> : <WorldPanel />}</aside>
 }
 function MatGrid({ value, on }: { value?: string; on: (m: Material) => void }) {
   const th = useLab(s => s.theme); return <div className="mats">{allMaterials().map(m => <button key={m.id} aria-pressed={value === m.id} onClick={() => on(m)} title={`密度 ${m.density} kg/m³，摩擦 ${m.friction}，弹性 ${m.restitution}`}><span style={{ backgroundImage: `url(${swatch(m, th)})` }} />{m.name}</button>)}</div>

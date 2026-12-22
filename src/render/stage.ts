@@ -187,7 +187,7 @@ export class Stage {
     if (!this.ready || useLab.getState().mode !== 'mech') return
     this.fpsAcc += dt; this.fpsN++; if (this.fpsAcc > 0.5) { const f = this.fpsN / this.fpsAcc; useLab.setState({ fps: Math.round(f) }); this.fpsAcc = this.fpsN = 0; if (useLab.getState().auto) { this.slow = f < 28 ? this.slow + 1 : f > 50 ? Math.max(0, this.slow - 0.5) : this.slow; const q = this.slow >= 4 ? 0.5 : 1; if (q !== this.quality) { this.quality = q; this.app.renderer.resolution = q < 1 ? Math.max(0.75, Math.min(1, devicePixelRatio * 0.6)) : Math.min(2, devicePixelRatio || 1); this.resize() } } }
     const st = useLab.getState(); sim.want = { contacts: st.dbg.contacts, auto: st.auto }; sim.tick(dt); this.onFrame.forEach(f => f(dt))
-    if (st.follow && sim.running && !sim.scrub && st.sel.length) this.follow(dt)
+    if (st.follow && sim.running && !sim.scrub && (st.sel.length || st.track)) this.follow(dt)
     const v = this.view, px = 1 / v.zoom; this.world.position.set(this.W / 2 - v.x * v.zoom, this.H / 2 + v.y * v.zoom); this.world.scale.set(v.zoom, -v.zoom)
     this.drawGrid(); this.syncBodies()
     const a = this.toWorld(0, this.H), b = this.toWorld(this.W, 0)
@@ -198,7 +198,7 @@ export class Stage {
   }
   /** 选中物体接近画面边缘时，镜头平滑跟随 */
   private follow(dt: number) {
-    const st = useLab.getState(), id = st.sel[0], b = this.body(id) ?? this.body(st.doc.joints.find(j => j.id === id)?.b ?? null); if (!b) return
+    const st = useLab.getState(), id = st.sel[0] ?? st.track!, b = this.body(id) ?? this.body(st.doc.joints.find(j => j.id === id)?.b ?? null); if (!b) return
     const p = this.pose(b), v = this.view, hx = this.W / v.zoom * 0.22, hy = this.H / v.zoom * 0.3, k = 1 - Math.exp(-dt * 6), ex = p.x - v.x, ey = p.y - v.y
     if (Math.abs(ex) > hx) v.x += (ex - Math.sign(ex) * hx) * k; if (Math.abs(ey) > hy) v.y += (ey - Math.sign(ey) * hy) * k
   }

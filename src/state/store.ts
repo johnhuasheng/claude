@@ -19,7 +19,7 @@ interface State {
   mat: string; thick: number; gear: GearOpts; fluidKind: string; dbg: Dbg
   running: boolean; active: boolean; dialog: string | null; toast: { id: number; text: string; bad?: boolean } | null
   leftOpen: boolean; rightOpen: boolean; bottomOpen: boolean; bottomTab: string; fps: number
-  example: string | null; challenge: string | null; activeLayer: string; hint: string
+  plot: string; preset: string; track: string | null; example: string | null; challenge: string | null; activeLayer: string; hint: string
   set: (p: Partial<State>) => void
   edit: (f: (d: SceneDoc) => SceneDoc, o?: { merge?: string }) => void
   undo: () => void; redo: () => void
@@ -50,7 +50,7 @@ export const useLab = create<State>((set, get) => {
     mat: 'auto', thick: 0.12, gear: { module: 0.1, teeth: 20, pressure: 20, contact: false }, fluidKind: 'water',
     dbg: { colliders: false, com: false, vel: false, acc: false, force: false, contacts: false, trail: false, joints: false },
     running: false, active: false, dialog: null, toast: null, leftOpen: true, rightOpen: typeof innerWidth === 'number' ? innerWidth > 900 : true, bottomOpen: typeof innerWidth === 'number' ? innerWidth > 900 : true, bottomTab: 'chart', fps: 60,
-    example: null, challenge: null, activeLayer: 'L1', hint: '',
+    plot: 'vel', preset: '', track: null, example: null, challenge: null, activeLayer: 'L1', hint: '',
     set: p => { set(p); if (p.theme || p.sound !== undefined) try { localStorage.setItem('physicslab.prefs', JSON.stringify({ theme: get().theme, sound: get().sound })) } catch { /* 私密模式 */ } },
     edit: (f, o) => {
       const s = get(), d = f(s.doc); if (d === s.doc) return
@@ -59,7 +59,7 @@ export const useLab = create<State>((set, get) => {
     },
     undo: () => { const s = get(), p = s.past[s.past.length - 1]; if (!p) return; mergeKey = ''; set({ past: s.past.slice(0, -1), future: [s.doc, ...s.future] }); commit(p); set({ sel: s.sel.filter(i => has(p, i)) }) },
     redo: () => { const s = get(), n = s.future[0]; if (!n) return; mergeKey = ''; set({ future: s.future.slice(1), past: [...s.past, s.doc] }); commit(n); set({ sel: s.sel.filter(i => has(n, i)) }) },
-    loadDoc: d => { sim.reset(); const n = normalizeScene(d); mergeKey = ''; set({ doc: n, saved: n, past: [], future: [], sel: [], running: false, active: false, activeLayer: n.layers[0].id, tool: 'select' }) },
+    loadDoc: d => { sim.reset(); const n = normalizeScene(d); mergeKey = ''; set({ doc: n, saved: n, past: [], future: [], sel: [], running: false, active: false, activeLayer: n.layers[0].id, tool: 'select', track: null }) },
     play: () => { if (!sim.active) sim.load(get().doc); if (sim.scrub) sim.resumeFrom(sim.scrub); sim.running = true; set({ running: true, active: true }) },
     pause: () => { sim.running = false; set({ running: false }) },
     reset: () => { sim.reset(); set({ running: false, active: false }) },

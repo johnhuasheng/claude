@@ -222,6 +222,8 @@ export class Interact {
     const ha = this.hits(a), other = (x: BodyDoc | null) => ha.find(b => b !== x) ?? null
     if (moved && !['prismatic', 'wheel'].includes(t)) { const e = this.hits(w)[0]; pb = this.snapAnchor(w); const F = from ? this.s.body(from) ?? null : null; if (F && e && F !== e) { A = e; B = F; pb = a; pa = two ? this.snapAnchor(w) : a } else if (F && !e) { B = F; pb = a; pa = two ? this.snapAnchor(w) : a } else if (!F && e) { B = e; pa = a; if (!two) pa = pb } else if (F && F === e) { B = F; A = other(F); pa = pb = a } }
     else { B = ha[0] ?? null; A = other(B) }
+    // 悬挂轮轴：轮心在车身外但轮缘碰到车身时也能识别
+    if (t === 'wheel' && B && !A) { const R = radius(B.shape), w0 = B; A = [...this.s.list()].find(b => b.id !== w0.id && b.shape.kind !== 'circle' && hitShape(b.shape, toLocal(this.s.pose(b), a), R)) ?? null }
     if (!B) return st.say('请在物体上点击，或从一个物体拖到另一个物体', true)
     if (two && !moved) return st.say(`${t === 'chain' ? '链条' : '该连接件'}需要两个端点：从一个物体拖到另一个物体或空白处`, true)
     // 转子（圆、齿轮）作为 b，车身等作为 a，使电机方向符合直觉
