@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronsLeftRight, Circle, Eraser, FolderOpen, Hand, HelpCircle, Library, Maximize, MousePointer2, Palette, PanelRight, Pause, Play, Redo2, RotateCcw, Ruler, Save as SaveI, Square, StepForward, Trophy, Undo2, Focus, Download, Plus } from 'lucide-react'
 import { groupSel, useLab, type Mode, type Theme, type Tool } from '../state/store'
@@ -19,6 +19,7 @@ import { GesturePanel } from '../labs/gesture/GesturePanel'
 import { Marks } from './Challenges'
 import { loadMaterials, saveScene, get } from '../io/storage'
 
+const Lab3D = lazy(() => import('../labs/three/Lab3D'))
 export const inter = { current: null as Interact | null }
 const TOOLS: ([Tool, string, (p: { size?: number }) => ReactNode] | null)[] = [
   ['select', '选择与移动 V', MousePointer2], ['pan', '平移画布 H', Hand], null,
@@ -38,9 +39,9 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
   const gest = useLab(q => q.gesture), toast = useLab(q => q.toast)
-  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
+  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode === 'three' && <Suspense fallback={<p className="note" style={{ padding: 20 }}>正在加载 3D 实验室</p>}><Lab3D /></Suspense>}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
 }
-const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化']]
+const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化'], ['three', '3D']]
 function Top() {
   const s = useLab(useShallow(s => ({ running: s.running, active: s.active, past: s.past.length, future: s.future.length, theme: s.theme, mode: s.mode, gesture: s.gesture, right: s.rightOpen, ts: s.doc.settings.timeScale, set: s.set, undo: s.undo, redo: s.redo, play: s.play, pause: s.pause, reset: s.reset, step: s.stepOnce, edit: s.edit }))), [menu, setMenu] = useState<{ x: number; k: string } | null>(null)
   const open = (k: string) => (e: React.MouseEvent) => { const x = e.currentTarget.getBoundingClientRect().left; setMenu(menu?.k === k ? null : { x: Math.min(x, innerWidth - 230), k }) }
