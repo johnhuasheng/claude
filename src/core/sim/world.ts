@@ -11,6 +11,7 @@ import { gearGeo, tooth, rackTeeth, rackBase } from '../geometry/gear'
 import { AngleCoupling, LinearActuator, cardanDf, cardanF } from './joints'
 import { LogicEngine } from '../logic/engine'
 import { Fluid } from '../fluid/pbf'
+import { PILE, PileSettler } from './settle'
 import type { GpuFluid } from '../fluid/gpu'
 
 PS.velocityThreshold = 0.25
@@ -46,7 +47,7 @@ export class SimWorld {
   probes: string[] = []; samples: number[][] = []
   private rnd = mulberry(20260101); private grabJ: MouseJoint | null = null
   private smash = new Map<string, { e: number; x: number; y: number }>(); private hits = 0; private spawnSeq = 0
-  iterScale = 1
+  iterScale = 1; private settler = new PileSettler()
 
   constructor(doc: SceneDoc) {
     this.doc = { ...doc, bodies: [...doc.bodies], joints: [...doc.joints] }
@@ -321,7 +322,8 @@ export class SimWorld {
   async stepGpu(g: GpuFluid, first: boolean, last: boolean) { this.before(); const F = this.fluid; if (first) F.drain(); F.emit(this.dt); const up = first && F.dirty; F.dirty = false; await g.step(F, this.dt, up, last); F.ms = g.ms; this.after() }
   private after() {
     const s = this.doc.settings, dt = this.dt
-    this.world.step(dt, Math.max(1, Math.round(s.velIter * this.iterScale)), Math.max(1, Math.round(s.posIter * this.iterScale)))
+    this.settle(dt)
+    this.world.step(dt, Math.max(1, Math.round(s.velIter * this.iterScale), this.settler.minIter), Math.max(1, Math.round(s.posIter * this.iterScale)))
     this.t += dt; this.steps++
     const inv = 1 / dt
     for (const r of this.bodies.values()) { const v = r.body.getLinearVelocity(), w = r.body.getAngularVelocity(); r.ax = (v.x - r.lvx) * inv; r.ay = (v.y - r.lvy) * inv; r.al = (w - r.lw) * inv; r.lvx = v.x; r.lvy = v.y; r.lw = w }
@@ -336,6 +338,13 @@ export class SimWorld {
     if (this.steps % 30 === 0) for (const [id, r] of [...this.bodies]) { const p = r.body.getPosition(); if (!Number.isFinite(p.x + p.y) || Math.abs(p.x) > 5000 || p.y < -500 || p.y > 5000) this.despawn(id) }
     if (this.probes.length) this.record()
     if (this.steps % 4 === 0) this.hits = 0
+  }
+  private settle(dt: number) {
+    if (this.bodies.size <= PILE) { this.settler.minIter = 0; return }
+    const tied = new Set<string>(); for (const { doc: d } of this.joints.values()) { if (d.a) tied.add(d.a); tied.add(d.b) }
+    // 逻辑元件和流体随时可能对物体施力，有它们时只提高迭代，不强制休眠
+    const can = !this.grabJ && !this.fluid.n && !this.doc.logic.nodes.length
+    this.settler.update(function* (this: SimWorld) { for (const r of this.bodies.values()) yield r.body }.call(this), dt, can, b => tied.has(b.getUserData() as string))
   }
   contactForce(r: RB) {
     let fx = 0, fy = 0, n = 0; const inv = 1 / this.dt
