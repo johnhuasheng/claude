@@ -1,5 +1,5 @@
 # PhysicsLab 无限物理实验室
-手绘式物理沙盒，TypeScript + React + PixiJS + Three.js + Electron。1.3.0 起由云端移交到用户的 Windows 电脑，本文件夹是唯一主线。
+手绘式物理沙盒，TypeScript + React + PixiJS + Three.js + Electron。主线是 GitHub 私有仓库 johnhuasheng/claude 的 main，日常在云端开发，合并状态见 `docs/主线说明.md`。
 
 **新对话先读**：`docs/项目交接.md`（来龙去脉、用户要求、怎么运行、下一步），再按需读 `TODO.md`、`TEST_REPORT.md`、`ARCHITECTURE.md`、`docs/原始需求.md`。
 用户说“继续”时：看 `git log` 和 `TODO.md`，直接做下一项，不要停在规划。用中文沟通，结论在前。

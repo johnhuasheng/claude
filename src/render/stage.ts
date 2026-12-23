@@ -1,6 +1,6 @@
 /** 画布渲染器（PixiJS / WebGL）。只读取文档与 SimClient 的实时位姿，不参与物理。 */
 import 'pixi.js/unsafe-eval'
-import { Application, BlurFilter, ColorMatrixFilter, Container, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture, Rectangle } from 'pixi.js'
+import { Application, BlurFilter, Container, defaultFilterVert, Filter, GlProgram, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture, Rectangle } from 'pixi.js'
 import type { BodyDoc, JointDoc, P } from '../core/model'
 import { material } from '../core/materials'
 import { aabb, outline, radius } from '../core/geometry/shape'
@@ -16,10 +16,18 @@ const N = (h: string) => parseInt(h.slice(1), 16)
 interface Spr { c: Container; g: Graphics; doc: BodyDoc; key: string }
 export interface Overlay { draw: (g: Graphics, px: number) => void }
 
+/** 液面阈值滤镜。不能用 ColorMatrixFilter：它不限制 alpha，液体内部的颜色会被放大成白色 */
+const liquidEdge = () => new Filter({
+  glProgram: GlProgram.from({
+    vertex: defaultFilterVert, name: 'liquid-edge',
+    fragment: 'in vec2 vTextureCoord; out vec4 finalColor; uniform sampler2D uTexture; void main() { vec4 c = texture(uTexture, vTextureCoord); float a = clamp(c.a * 14.0 - 5.0, 0.0, 1.0); finalColor = vec4(c.a > 0.0 ? c.rgb / c.a * a : vec3(0.0), a); }',
+  }),
+})
+
 export class Stage {
   app = new Application(); view = { x: 0, y: 2.2, zoom: 70 }; W = 1; H = 1; ready = false
   world = new Container(); private grid = new Graphics(); private groundG = new Graphics(); private zones = new Graphics(); private bodies = new Container(); private jg = new Graphics(); private dg = new Graphics(); private og = new Graphics()
-  private fluidC!: ParticleContainer; private fluidParts: Particle[] = []; private fluidWrap = new Container(); private dot!: Texture; private blur = new BlurFilter({ strength: 4, quality: 2 }); private cm = new ColorMatrixFilter()
+  private fluidC!: ParticleContainer; private fluidParts: Particle[] = []; private fluidWrap = new Container(); private dot!: Texture; private blur = new BlurFilter({ strength: 4, quality: 2 }); private edge = liquidEdge()
   private spr = new Map<string, Spr>(); private ctx = new Map<string, GraphicsContext>(); private shadowCtx = new Map<string, GraphicsContext>()
   private labels = new Container(); overlay: Overlay | null = null; private topo = -1; private docRef: any = null; private gridKey = ''; private themeKey = ''; private layerRef: any = null
   onFrame: ((dt: number) => void)[] = []; private trails = new Map<string, number[]>(); private ro!: ResizeObserver; private last = 0; private fpsAcc = 0; private fpsN = 0
@@ -34,7 +42,6 @@ export class Stage {
     this.fluidC = new ParticleContainer({ dynamicProperties: { position: true, color: true, vertex: true, rotation: false }, texture: this.dot } as any)
     this.fluidWrap.addChild(this.fluidC)
     // 模糊 + alpha 阈值：把粒子融合成连续液面（仅视觉）
-    this.cm.matrix = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 14, -5] as any
     this.world.addChild(this.groundG, this.zones, this.fluidWrap, this.bodies, this.jg, this.dg, this.og); this.app.stage.addChild(this.grid, this.world, this.labels)
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.ready = true
     sim.events.push(e => { if (e.type === 'joint-break') { /* 位置由连接件最后一次绘制得到 */ const p = this.jpos.get(e.id); if (p) this.flashes.push({ ...p, t: 0, r: 0.4 }) } else if (e.type === 'shatter') { const b = e.parts[0]; if (b) this.flashes.push({ x: b.x, y: b.y, t: 0, r: 0.8 }) } })
@@ -117,7 +124,7 @@ export class Stage {
     if (P.length > n) { this.fluidC.removeParticles(n, P.length); P.length = n }
     for (let i = 0; i < n; i++) { const p = P[i]; p.x = f!.p[2 * i]; p.y = f!.p[2 * i + 1]; p.scaleX = p.scaleY = s; p.tint = cols[f!.k[i]] ?? cols[0] }
     const A = this.toWorld(0, this.H), W2 = this.W / this.view.zoom, H2 = this.H / this.view.zoom // 粒子容器没有自动包围盒，滤镜区域需显式给出
-    this.fluidWrap.filterArea = new Rectangle(A.x, A.y, W2, H2); this.fluidC.update(); this.blur.strength = Math.max(1, d.radius * this.view.zoom * 0.55); this.fluidWrap.filters = this.quality > 0.6 ? [this.blur, this.cm] : []; this.fluidWrap.alpha = 0.82
+    this.fluidWrap.filterArea = new Rectangle(A.x, A.y, W2, H2); this.fluidC.update(); this.blur.strength = Math.max(1, d.radius * this.view.zoom * 0.55); this.fluidWrap.filters = this.quality > 0.6 ? [this.blur, this.edge] : []; this.fluidWrap.alpha = 0.82
   }
   private drawZones(px: number) {
     const g = this.zones, st = useLab.getState(), pal = PAL[st.theme], F = st.doc.fluid; g.clear()
