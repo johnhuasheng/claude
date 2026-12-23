@@ -26,7 +26,7 @@ export function buildCreature(c: Plan3, name = '3D 机械生物'): Doc3 {
 }
 
 /* ---------- 大脑 ---------- */
-export interface Brain { /** 肌肉数 */ n: number; h: number; f: number; w: number[] }
+export interface Brain { /** 肌肉数 */ n: number; h: number; f: number; w: number[]; /** 身体比例的对数偏移，依次为 躯干长、大腿、小腿、腿粗、躯干宽 */ b?: number[] }
 export const muscles = (d: Doc3) => d.joints.filter(j => j.key === 'muscle' && j.type === 'revolute')
 /** 躯干：第一块肌肉所在的基体 */
 export const torso = (d: Doc3) => { const id = muscles(d)[0]?.a; return d.bodies.find(b => b.id === id && b.name === '躯干') ?? d.bodies.find(b => b.name === '躯干') ?? d.bodies.find(b => b.id === id) }
@@ -36,9 +36,14 @@ const ga = (r: () => number) => Math.sqrt(-2 * Math.log(1 - r() + 1e-12)) * Math
 /** 初始权重：节拍输入给较大权重，使随机个体就会摆动；反馈输入较小，避免一开始就饱和 */
 export const rndBrain = (n: number, r: () => number): Brain => { const ni = nIn3(n) + 1, w: number[] = []; for (let i = 0; i < HID; i++) for (let k = 0; k < ni; k++) w.push(ga(r) * (k === 1 || k === 2 ? 1.2 : 0.25)); for (let i = 0; i < n * (HID + 1); i++) w.push(ga(r) * 0.4); return { n, h: HID, f: 0.8 + r() * 1.6, w } }
 /** 每个后代抽取自己的变异幅度与比例，兼顾微调与大步探索 */
-export const mutBrain = (b: Brain, r: () => number, s = 1): Brain => { const q = s * 0.03 * Math.pow(15, r()), p = 0.05 * Math.pow(20, r()); return { ...b, f: r() < 0.3 ? cl(b.f * (1 + ga(r) * q), 0.4, 3.5) : b.f, w: b.w.map(v => r() < p ? cl(v + ga(r) * q, -6, 6) : v) } }
+export const mutBrain = (b: Brain, r: () => number, s = 1): Brain => { const q = s * 0.03 * Math.pow(15, r()), p = 0.05 * Math.pow(20, r()); return { ...b, b: b.b?.map(v => r() < 0.4 ? cl(v + ga(r) * (0.02 + q * 0.3), -0.5, 0.5) : v), f: r() < 0.3 ? cl(b.f * (1 + ga(r) * q), 0.4, 3.5) : b.f, w: b.w.map(v => r() < p ? cl(v + ga(r) * q, -6, 6) : v) } }
 /** 以神经元为单位交叉，保留成组的权重 */
-export const crossBrain = (a: Brain, b: Brain, r: () => number): Brain => { const w = a.w.slice(), ni = nIn3(a.n) + 1; let k = 0; const take = (m: number) => { if (r() < 0.5) for (let i = 0; i < m; i++) w[k + i] = b.w[k + i]; k += m }; for (let i = 0; i < a.h; i++) take(ni); for (let i = 0; i < a.n; i++) take(a.h + 1); return { ...a, f: r() < 0.5 ? a.f : b.f, w } }
+export const crossBrain = (a: Brain, b: Brain, r: () => number): Brain => { const w = a.w.slice(), ni = nIn3(a.n) + 1; let k = 0; const take = (m: number) => { if (r() < 0.5) for (let i = 0; i < m; i++) w[k + i] = b.w[k + i]; k += m }; for (let i = 0; i < a.h; i++) take(ni); for (let i = 0; i < a.n; i++) take(a.h + 1); return { ...a, b: a.b && b.b ? a.b.map((v, i) => r() < 0.5 ? v : b.b![i]) : a.b, f: r() < 0.5 ? a.f : b.f, w } }
+const GENE = ['tl', 'thigh', 'shin', 'thick', 'tw'] as const
+/** 按大脑携带的比例调整体型，限制在界面允许的范围内 */
+export const shaped = (p: Plan3, b?: number[]): Plan3 => { const q = { ...p }; if (b) GENE.forEach((k, i) => { q[k] = +cl(p[k] * Math.exp(b[i] ?? 0), RANGE[k].lo, RANGE[k].hi).toFixed(3) }); return q }
+/** 个体实际使用的场景：带身体基因时重建身体 */
+export const docOf = (d: Doc3, g: Brain): Doc3 => g.b && d.plan ? { ...buildCreature(shaped(d.plan, g.b), d.name), g: d.g, hz: d.hz, iters: d.iters } : d
 /** 训练开始前站稳的时间 */
 export const SETTLE = 0.5
 /** 返回每个物理步调用的控制器。网络以 60 Hz 决策，输出为各肌肉的目标角，由有限扭矩的伺服执行 */
@@ -49,7 +54,8 @@ export function brainDrive(s: Sim3, b: Brain) {
     J.forEach((j, i) => { const k = s.j.get(j.id); if (!k) return; const L = j.lim ?? [-0.8, 0.8], o = act[i] += (net.out[i] - act[i]) * 0.3; /* 肌肉响应约 50 毫秒，不能瞬间换向 */ s.motor({ ...k.d, mode: 'pos', target: r * (o > 0 ? o * L[1] : -o * L[0]) }) }) }
 }
 /** 无画面评估：姿态端正时的前进距离，减去侧偏。倾倒、趴地、飞起或速度异常立即终止，只保留少量得分。计时结束后再观察 1 秒，这时摔倒得分减半，避免学会“最后一刻向前扑”。得分折算为每 6 秒前进的米数再加 0.3 的站立分 */
-export function evalBrain(Sim: typeof Sim3, d: Doc3, b: Brain, T = 6): number {
+export function evalBrain(Sim: typeof Sim3, d0: Doc3, b: Brain, T = 6): number {
+  const d = docOf(d0, b)
   const s = new Sim(d), t = torso(d), B = t && s.m.get(t.id)?.b; if (!B) { s.free(); return 0 } let bad = false, dist = 0, x = t!.p[0], z = 0; const y0 = t!.p[1]; s.sub.push(brainDrive(s, b))
   while (s.t < T + 1) { s.step(); const p = B.translation(), v = B.linvel(), q = B.rotation(), up = 1 - 2 * (q.x * q.x + q.z * q.z); if (s.t > SETTLE && s.t <= T) { dist += (p.x - x) * cl((up - 0.75) / 0.2, 0, 1); z = Math.abs(p.z - t!.p[2]) } x = p.x; if (up < 0.6 || (s.t > SETTLE && p.y < y0 * 0.5) || p.y > y0 * 2 + 0.3 || Math.hypot(v.x, v.y, v.z) > 12) { bad = true; break } if (s.t > 3 && dist < 0.12 && T > 3.5) break }
   const k = Math.min(1, s.t / T), full = Math.max(0.2, 0.3 + (dist - 0.3 * z) * 6 / T), f = !bad ? s.t < T ? 0.2 + 0.8 * cl(dist, -0.12, 0.12) : full : s.t > T ? Math.max(0.2, full * 0.6) : 0.15 * k + 0.3 * cl(dist, 0, 1.5) * k; s.free(); return Number.isFinite(f) ? f : 0
@@ -61,11 +67,12 @@ export function evalBrain(Sim: typeof Sim3, d: Doc3, b: Brain, T = 6): number {
  */
 export class Evo3 {
   pop: Brain[] = []; gen = 0; stage = 0; get T() { return [6, 14][this.stage] } best: { g: Brain; f: number } | null = null; /** 本代最佳 */ top: { g: Brain; f: number } | null = null; private I: { b: number; since: number; age: number }[]
-  constructor(public n: number, private r: () => number, seed: Brain | null = null, public isl = 3, public size = 16) { if (seed) this.stage = 1; this.I = Array.from({ length: isl }, () => ({ b: -1, since: 0, age: 0 })); for (let i = 0; i < isl * size; i++) this.pop.push(seed && i < size ? i ? mutBrain(seed, r) : seed : rndBrain(n, r)) }
+  private rnd: () => Brain
+  constructor(public n: number, private r: () => number, seed: Brain | null = null, public isl = 3, public size = 16, body = false) { this.rnd = () => ({ ...rndBrain(n, r), ...(body ? { b: GENE.map(() => ga(r) * 0.12) } : {}) }); if (seed) seed = { ...seed, b: body ? seed.b ?? GENE.map(() => 0) : undefined }; if (seed) this.stage = 1; this.I = Array.from({ length: isl }, () => ({ b: -1, since: 0, age: 0 })); for (let i = 0; i < isl * size; i++) this.pop.push(seed && i < size ? i ? mutBrain(seed, r) : seed : this.rnd()) }
   next(F: number[]) {
     const { r, size: S } = this, lead = F.indexOf(Math.max(...F)); this.gen++; this.top = { g: this.pop[lead], f: F[lead] }; if (!this.best || F[lead] >= this.best.f) this.best = { g: this.pop[lead], f: F[lead] }; const L = Math.floor(lead / S), out: Brain[] = []
     this.I.forEach((q, k) => { const o = this.pop.slice(k * S, (k + 1) * S).map((g, i) => ({ g, f: F[k * S + i] })).sort((a, b) => b.f - a.f); q.age++; if (o[0].f > q.b + 0.05) { q.b = o[0].f; q.since = 0 } else q.since++
-      if (q.age > 12 && q.since > (k === L ? 25 : 8)) { this.I[k] = { b: -1, since: 0, age: 0 }; for (let i = 0; i < S; i++) out.push(rndBrain(this.n, r)); return }
+      if (q.age > 12 && q.since > (k === L ? 25 : 8)) { this.I[k] = { b: -1, since: 0, age: 0 }; for (let i = 0; i < S; i++) out.push(this.rnd()); return }
       const E = o.slice(0, 5), pick = () => E[Math.floor(r() * r() * 5)].g; out.push(o[0].g, o[1].g); for (let i = 2; i < S; i++) out.push(mutBrain(r() < 0.35 ? crossBrain(pick(), pick(), r) : pick(), r, q.since > 8 ? 2 : 1)) }); this.pop = out
     if (this.stage < 1 && F[lead] > 1.4) { this.stage++; this.best = null; for (const q of this.I) { q.b = -1; q.since = 0 } }
   }

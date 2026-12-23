@@ -72,12 +72,12 @@ export class LogicEngine {
         case 'counter': { const x = hi(I(0)); if (hi(I(1))) s.c = 0; else if (x && !s.p) s.c = (s.c ?? 0) + 1; s.p = x; if (p.wrap && (s.c ?? 0) >= p.n && p.n > 0) { o[1] = 1; if (p.wrap) s.c = 0 } else o[1] = (s.c ?? 0) >= p.n ? 1 : 0; o[0] = s.c ?? 0; break }
         case 'latch': if (hi(I(1))) s.q = 0; else if (hi(I(0))) s.q = 1; o[0] = s.q ?? 0; o[1] = o[0] ? 0 : 1; break
         case 'pid': {
-          const sp = wired(0) ? I(0) : +p.sp || 0, pv = I(1), e = sp - pv, en = wired(2) ? hi(I(2)) : true, lim = +p.lim || 1e9
-          if (!en) { s.i = 0; s.d = 0; s.pv = pv; o[0] = 0; o[1] = e; break }
+          const sp = wired(0) ? I(0) : +p.sp || 0, pv = I(1), e = sp - pv, rec = (u: number) => { if (w.steps % 2) return; const L = this.scope[r.n.id] ??= []; if (L.length < 4000) L.push([t, sp, pv, u, e]) }, en = wired(2) ? hi(I(2)) : true, lim = +p.lim || 1e9
+          if (!en) { s.i = 0; s.d = 0; s.pv = pv; o[0] = 0; o[1] = e; rec(0); break }
           const N = 150, dr = s.pv === undefined ? 0 : -(pv - s.pv) / dt; s.d = (s.d ?? 0) + (dr - (s.d ?? 0)) * Math.min(1, N * dt); s.pv = pv
           const u0 = p.kp * e + (s.i ?? 0) + p.kd * s.d, u = Math.max(-lim, Math.min(lim, u0))
           if (u === u0 || Math.sign(e * p.ki) !== Math.sign(u0)) s.i = (s.i ?? 0) + p.ki * e * dt // 条件积分抗饱和
-          o[0] = u; o[1] = e; break
+          o[0] = u; o[1] = e; rec(u); break
         }
         case 'math': {
           const a = I(0), c = wired(1) ? I(1) : +p.v || 0

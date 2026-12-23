@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { appendFileSync } from 'node:fs'
 import { Sim3, body3, fracture, init3, joint3, volume, type Doc3 } from '../src/labs/three/phys3'
 import { SCENES, armIK, armProgram } from '../src/labs/three/scenes3'
-import { Evo3, PLANS, buildCreature, evalBrain, muscles, rndBrain } from '../src/labs/three/creature3'
+import { Evo3, PLANS, docOf, buildCreature, evalBrain, muscles, rndBrain } from '../src/labs/three/creature3'
 import { Runner, type Snap3 } from '../src/labs/three/host3'
 import { Mirror3 } from '../src/labs/three/mirror3'
 const log = (s: string) => { if (process.env.V) appendFileSync('tr.log', s + '\n') }, D = (b: any[], j: any[] = [], o = {}): Doc3 => ({ name: '', bodies: b, joints: j, g: 9.81, hz: 240, iters: 8, ...o }), run = (s: Sim3, T: number, f?: () => void) => { while (s.t < T) { s.step(); f?.() } }, sc = (i: string) => SCENES.find(s => s.id === i)!
@@ -30,3 +30,4 @@ describe('三维关节受力', () => {
   it('接触支撑计入平衡：放在地面上的铰接体关节力小', () => { const a = body3({ k: 'box', d: [0.5, 0.5, 0.5] }, [0, 0.25, 0]), b = body3({ k: 'box', d: [0.5, 0.5, 0.5] }, [0.52, 0.25, 0]), s = new Sim3(D([a, b], [joint3('revolute', a, b, [0.26, 0.25, 0], [0, 0, 1], { brk: 1e9 })])); run(s, 1.5); const f = [...s.jf.values()][0], m = s.m.get(a.id)!.b.mass() * 9.81; log(`地面铰接 ${f.toFixed(1)} N，自重 ${m.toFixed(1)} N`); expect(f).toBeLessThan(m * 0.15) })
   it('摆的绳力等于 mg + mv²/L', () => { const L = 2, b = body3({ k: 'sphere', r: 0.1 }, [L, 5, 0], { density: 2000 }), s = new Sim3(D([b], [joint3('revolute', null, b, [0, 5, 0], [0, 0, 1], { brk: 1e9 })])); let pk = 0; const m = s.m.get(b.id)!.b.mass(); run(s, 1.2, () => { pk = Math.max(pk, [...s.jf.values()][0]) }); log(`摆底张力 ${(pk / (m * 9.81)).toFixed(3)} mg`); expect(pk / (m * 9.81)).toBeCloseTo(3, 1) })
 })
+describe('三维身体进化', () => { it('身体基因改变体型，训练与重放使用同一身体', () => { let a = 21; const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296 }, d = buildCreature({ ...PLANS.hexa.p }), V = new Evo3(12, r, null, 2, 10, true), h: number[] = []; for (let i = 0; i < 7; i++) { V.next(V.pop.map(g => evalBrain(Sim3, d, g, 6))); h.push(V.top!.f) } const g = V.top!.g, q = docOf(d, g); log('身体进化 ' + h.map(v => v.toFixed(2)).join(' ') + ' ' + JSON.stringify(q.plan)); expect(g.b!.length).toBe(5); expect(q.plan!.thigh).not.toBe(d.plan!.thigh); expect(h[6]).toBeGreaterThan(h[0]); expect(evalBrain(Sim3, q, { ...g, b: undefined }, 6)).toBeCloseTo(h[6], 6); expect(d.plan).toEqual(PLANS.hexa.p) }, 90000) })

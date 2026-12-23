@@ -5,8 +5,8 @@ export interface Seg { p: number; t: number; a: number; len: number; w: number; 
 export interface Genome { body: Seg[]; w: number[]; hid: number; f: number }
 export type Goal = 'dist' | 'finish' | 'balance' | 'obst' | 'stairs' | 'jump' | 'carry' | 'eco'
 export const GOALS: [Goal, string, string][] = [['dist', '移动距离', '规定时间内最后端前进的距离'], ['finish', '最快到达终点', '到达 10 米终点线用时越短越高'], ['balance', '保持平衡', '受到逐渐增大的侧推力时不倒下的时间'], ['obst', '跨越障碍', '在逐渐变高的障碍上前进的距离'], ['stairs', '爬楼梯', '沿台阶上升前进的距离'], ['jump', '跳跃高度', '身体最低点离地的最大高度'], ['carry', '搬运物体', '背上的箱子不掉落时前进的距离'], ['eco', '低能耗移动', '前进距离除以（1 + 运输能耗系数）']]
-export interface EvoCfg { goal: Goal; T: number; pop: number; elite: number; cross: number; mut: number; sigma: number; energy: number; tilt: number; noTorso: boolean; evoBody: boolean; mixed: boolean; hid: number; g: number; mu: number; verify: boolean; seed: number }
-export const CFG: EvoCfg = { goal: 'dist', T: 10, pop: 64, elite: 4, cross: 0.6, mut: 0.12, sigma: 0.35, energy: 0, tilt: 0, noTorso: false, evoBody: true, mixed: false, hid: 10, g: 9.81, mu: 0.9, verify: true, seed: 1 }
+export interface EvoCfg { /** ga 遗传算法，es 进化策略 */ algo?: 'ga' | 'es'; goal: Goal; T: number; pop: number; elite: number; cross: number; mut: number; sigma: number; energy: number; tilt: number; noTorso: boolean; evoBody: boolean; mixed: boolean; hid: number; g: number; mu: number; verify: boolean; seed: number }
+export const CFG: EvoCfg = { algo: 'ga', goal: 'dist', T: 10, pop: 64, elite: 4, cross: 0.6, mut: 0.12, sigma: 0.35, energy: 0, tilt: 0, noTorso: false, evoBody: true, mixed: false, hid: 10, g: 9.81, mu: 0.9, verify: true, seed: 1 }
 export const DENS = 60, HZ = 120, FINISH = 10
 export function rng(a: number) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
 const gauss = (r: () => number) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()), clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)), D = Math.PI / 180
