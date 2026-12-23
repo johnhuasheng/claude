@@ -12,4 +12,4 @@
 - `npm run build` 后 `npm run e2e`：浏览器真实操作验收，可加名称只跑一项，如 `node e2e/run.mjs three`。
 - `node e2e/desktop.mjs`：桌面外壳；`node e2e/perf.mjs`：大量物体性能。
 
-更多见 `docs/操作教程.md`、`ARCHITECTURE.md`、`PROGRESS.md`、`TEST_REPORT.md`。
+接手开发先读 `docs/项目交接.md`。更多见 `docs/操作教程.md`、`ARCHITECTURE.md`、`PROGRESS.md`、`TEST_REPORT.md`。
