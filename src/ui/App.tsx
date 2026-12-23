@@ -1,3 +1,4 @@
+import { BOARD, smudge } from '../render/chalk'
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronsLeftRight, Circle, Eraser, FolderOpen, Hand, HelpCircle, Library, Maximize, MousePointer2, Palette, PanelRight, Pause, Play, Redo2, RotateCcw, Ruler, Save as SaveI, Square, StepForward, Trophy, Undo2, Focus, Download, Plus } from 'lucide-react'
@@ -37,7 +38,7 @@ const HINT: Partial<Record<Tool, string>> = {
 const canvasTool = (t: Tool) => t !== 'select' && t !== 'pan'
 export function App() {
   const { theme, mode, right } = useLab(useShallow(s => ({ theme: s.theme, mode: s.mode, right: s.rightOpen })))
-  useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
+  useEffect(() => { document.documentElement.dataset.t = theme; if (theme === 'board') document.documentElement.style.setProperty('--smudge', `url(${smudge().toDataURL()})`) }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
   const small = useSmall(), gest = useLab(q => q.gesture), toast = useLab(q => q.toast)
   return <div className={'app' + (mode === 'mech' ? '' : ' lab')}>{small ? <TopSmall /> : <Top />}{mode === 'mech' && <><Left /><Canvas small={small} />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode === 'three' && <Suspense fallback={<p className="note" style={{ padding: 20 }}>正在加载 3D 实验室</p>}><Lab3D /></Suspense>}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
@@ -55,7 +56,7 @@ function Top() {
     <span className="grow" /><button className="ib" title="手势控制" aria-pressed={s.gesture} onClick={() => s.set({ gesture: !s.gesture })}><Hand size={18} /></button><button className="ib" title="视觉主题" aria-label="视觉主题" onClick={open('theme')}><Palette size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="缩放到全部内容 Home" onClick={() => stage.current?.fit()}><Focus size={18} /></button>}<button className="ib" title="全屏" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => useLab.getState().say('此环境不允许全屏', true)) }}><Maximize size={18} /></button><button className="ib" title="操作教程" onClick={() => s.set({ dialog: 'help' })}><HelpCircle size={18} /></button>
     {s.mode === 'mech' && <button className="ib" title="属性面板" aria-pressed={s.right} onClick={() => s.set({ rightOpen: !s.right })}><PanelRight size={18} /></button>}
-    {menu && <><div style={{ position: 'fixed', inset: 0, zIndex: 29 }} onClick={() => setMenu(null)} /><div className="menu" style={{ left: Math.max(6, menu.x), top: 48 }} onClick={() => setMenu(null)}>{menu.k === 'theme' ? ([['paper', '工程绘图纸', '#f2f4ef'], ['dark', '工业设计深色', '#16181a'], ['real', '机械实验室', '#a9b3ae']] as [Theme, string, string][]).map(([k, n, c]) => <button key={k} onClick={() => s.set({ theme: k })}><i style={{ width: 16, height: 16, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />{n}{s.theme === k && <kbd>当前</kbd>}</button>) : <ExportMenu />}</div></>}
+    {menu && <><div style={{ position: 'fixed', inset: 0, zIndex: 29 }} onClick={() => setMenu(null)} /><div className="menu" style={{ left: Math.max(6, menu.x), top: 48 }} onClick={() => setMenu(null)}>{menu.k === 'theme' ? ([['paper', '工程绘图纸', '#f2f4ef'], ['dark', '工业设计深色', '#16181a'], ['real', '机械实验室', '#a9b3ae'], ['board', '黑板', BOARD]] as [Theme, string, string][]).map(([k, n, c]) => <button key={k} onClick={() => s.set({ theme: k })}><i style={{ width: 16, height: 16, borderRadius: 4, background: c, border: '1px solid var(--line)' }} />{n}{s.theme === k && <kbd>当前</kbd>}</button>) : <ExportMenu />}</div></>}
   </header>
 }
 function Left() { const { tool, set } = useLab(useShallow(s => ({ tool: s.tool, set: s.set }))); return <nav className="left" aria-label="工具">{TOOLS.map((t, i) => t ? (() => { const [k, n, C] = t; return <button key={k} data-tool={k} title={n} aria-label={n} aria-pressed={tool === k} onClick={() => set({ tool: k })}><C size={20} /></button> })() : <hr key={i} />)}</nav> }

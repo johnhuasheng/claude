@@ -1,6 +1,7 @@
 /** 程序化材质纹理。全部在本地生成，无外部图片。 */
 import { Texture } from 'pixi.js'
 import type { Material } from '../core/materials'
+import { BOARD } from './chalk'
 import type { Theme } from '../state/store'
 
 export const TEX = 256 // 每米像素
@@ -14,10 +15,11 @@ function paint(g: CanvasRenderingContext2D, m: Material, color: string, theme: T
   const S = TEX; seed = 1234 + m.id.length * 77
   const wrap = (f: (dx: number, dy: number) => void) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) f(dx, dy) }
   if (theme === 'dark') { g.fillStyle = mixc(color, '#16181a', 0.62); g.fillRect(0, 0, S, S); return }
-  const paper = theme === 'paper'
-  g.fillStyle = paper ? mixc(color, '#fbfbf6', 0.62) : color; g.fillRect(0, 0, S, S)
-  const line = paper ? mixc(color, '#22313a', 0.45) : mixc(color, '#000000', 0.35), lite = mixc(color, '#ffffff', 0.5)
-  g.globalAlpha = paper ? 0.42 : 0.5; g.strokeStyle = line; g.lineWidth = paper ? 1.4 : 1.6
+  const board = theme === 'board', paper = theme === 'paper' || board // 黑板与绘图纸都用线条表示材料
+  g.fillStyle = board ? mixc(color, BOARD, 0.8) : paper ? mixc(color, '#fbfbf6', 0.62) : color; g.fillRect(0, 0, S, S)
+  const line = board ? mixc(color, '#ffffff', 0.5) : paper ? mixc(color, '#22313a', 0.45) : mixc(color, '#000000', 0.35), lite = mixc(color, '#ffffff', 0.5)
+  g.globalAlpha = paper ? 0.42 : 0.5; g.strokeStyle = line; g.lineWidth = board ? 2.6 : paper ? 1.4 : 1.6
+  if (board) { g.globalAlpha = 0.1; g.lineWidth = 20; for (let i = -S; i < S; i += 42.6667) { g.beginPath(); g.moveTo(i, S); g.lineTo(i + S, 0); g.stroke() } g.globalAlpha = 0.5; g.lineWidth = 2.6 } // 粉笔侧锋打底
   switch (m.texture) {
     case 'wood': for (let i = 0; i < 12; i++) { const y = (i + 0.5) * S / 12, a = 2 + R() * 4, p = R() * 6; g.globalAlpha = (paper ? 0.25 : 0.2) + R() * 0.25; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, y + a * Math.sin(2 * Math.PI * x / S + p) + a * 0.4 * Math.sin(4 * Math.PI * x / S)); g.stroke() } break
     case 'metal': if (paper) { for (let i = -S; i < S; i += 32) { g.beginPath(); g.moveTo(i, S); g.lineTo(i + S, 0); g.stroke() } } else for (let y = 0; y < S; y += 1) { g.globalAlpha = R() * 0.16; g.strokeStyle = R() > 0.5 ? lite : line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(S, y + 0.5); g.stroke() } break

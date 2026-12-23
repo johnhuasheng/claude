@@ -1,9 +1,11 @@
-// 三种主题截图、逻辑连线、全部导出
+// 四种主题截图、逻辑连线、全部导出
 import { start, ok } from './lib.mjs'
 import { readFile } from 'node:fs/promises'
 const L = await start(), P = L.page
 const open = async id => { await P.click('button[title=示例场景]'); await P.click(`[data-ex="${id}"]`); await L.wait(200) }
-for (const [t, id] of [['工业设计深色', '16'], ['机械实验室', '18'], ['工程绘图纸', '12']]) { await P.click('button[title=视觉主题]'); await P.click(`.menu button:has-text("${t}")`); await open(id); await P.click('button.play'); await L.wait(700); await L.shot('theme-' + id) }
+for (const [t, id] of [['工业设计深色', '16'], ['机械实验室', '18'], ['黑板', '04'], ['工程绘图纸', '12']]) { await P.click('button[title=视觉主题]'); await P.click(`.menu button:has-text("${t}")`); await open(id); await P.click('button.play'); await L.wait(700); await L.shot('theme-' + id)
+  if (t === '黑板') { ok(await L.st(() => __lab.stage.app.stage.children.filter(c => c.tilePosition && c.visible).length === 2 && document.documentElement.dataset.t === 'board'), '黑板主题：板面与粉笔颗粒已启用'); await L.wait(600); ok(await L.st(() => { const s = __lab.stage; return s.list && [...s.list()].every(b => { const p = s.toScreen(s.pose(b)); return p.x > 0 && p.x < s.W && p.y > 0 && p.y < s.H }) }), '双摆摆到低处仍在画面内') } }
+ok(await L.st(() => __lab.stage.app.stage.children.every(c => !c.tilePosition || !c.visible)), '切回绘图纸后粉笔层关闭')
 // 逻辑编辑：正弦信号 → 电机，示波器
 await P.click('button[title=新建场景]'); await L.tool('circle'); await L.drag([0, 2.5], [0.5, 2.5]); await L.tool('motor'); await L.click(0, 2.5); await P.click('.bt button:has-text("逻辑控制")'); await P.click('.pal button:has-text("信号发生器")').catch(async () => { console.log(await P.$$eval('.pal button', b => b.map(x => x.textContent).join(' '))) })
 await P.click('.pal button:has-text("电机")').catch(async () => console.log(await P.$$eval('.pal button', b => b.map(x => x.textContent).join(' ')))); await P.click('.pal button:has-text("示波器")')

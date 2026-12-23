@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLab } from '../state/store'
 import { fmt } from './bits'
-const COL: Record<string, string[]> = { paper: ['#d1432f', '#1e6fa8', '#1f7f5b', '#8a5a00'], dark: ['#b9e34b', '#57b8ff', '#ff9a5c', '#d68cff'], real: ['#b83c0a', '#0b5fa8', '#1b6b46', '#6b1f86'] }
+const COL: Record<string, string[]> = { paper: ['#d1432f', '#1e6fa8', '#1f7f5b', '#8a5a00'], dark: ['#b9e34b', '#57b8ff', '#ff9a5c', '#d68cff'], board: ['#ffd75e', '#8fd0ff', '#ff9db0', '#a9e3a0'], real: ['#b83c0a', '#0b5fa8', '#1b6b46', '#6b1f86'] }
 export interface Trace { name: string; unit?: string; xs: ArrayLike<number>; ys: ArrayLike<number>; n: number }
 const nice = (r: number, n: number) => { const e = Math.pow(10, Math.floor(Math.log10(r / n))), m = r / n / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e }
 export function paintChart(c: HTMLCanvasElement, tr: Trace[], o: { window?: number; xl?: string; cursor?: number | null; theme: string; equal?: boolean; empty?: string }) {

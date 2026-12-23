@@ -1,6 +1,6 @@
 /** 画布渲染器（PixiJS / WebGL）。只读取文档与 SimClient 的实时位姿，不参与物理。 */
 import 'pixi.js/unsafe-eval'
-import { Application, BlurFilter, Container, defaultFilterVert, Filter, GlProgram, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture, Rectangle } from 'pixi.js'
+import { Application, BlurFilter, Container, defaultFilterVert, Filter, GlProgram, Graphics, GraphicsContext, Matrix, Particle, ParticleContainer, Text, Texture, Rectangle, TilingSprite } from 'pixi.js'
 import type { BodyDoc, JointDoc, P } from '../core/model'
 import { material } from '../core/materials'
 import { aabb, outline, radius } from '../core/geometry/shape'
@@ -8,7 +8,8 @@ import { gearGeo } from '../core/geometry/gear'
 import { toWorld } from '../core/geometry/poly'
 import { sim, type Pose } from '../state/sim'
 import { useLab } from '../state/store'
-import { PAL, type Pal } from './theme'
+import { isDark, PAL, type Pal } from './theme'
+import { grain, smudge } from './chalk'
 import { matTexture, mixc, TEX } from './textures'
 import { STRIDE } from '../core/sim/world'
 
@@ -29,7 +30,7 @@ export class Stage {
   world = new Container(); private grid = new Graphics(); private groundG = new Graphics(); private zones = new Graphics(); private bodies = new Container(); private jg = new Graphics(); private dg = new Graphics(); private og = new Graphics()
   private fluidC!: ParticleContainer; private fluidParts: Particle[] = []; private fluidWrap = new Container(); private dot!: Texture; private blur = new BlurFilter({ strength: 4, quality: 2 }); private edge = liquidEdge()
   private spr = new Map<string, Spr>(); private ctx = new Map<string, GraphicsContext>(); private shadowCtx = new Map<string, GraphicsContext>()
-  private labels = new Container(); overlay: Overlay | null = null; private topo = -1; private docRef: any = null; private gridKey = ''; private themeKey = ''; private layerRef: any = null
+  private boardBg!: TilingSprite; private boardGrain!: TilingSprite; private labels = new Container(); overlay: Overlay | null = null; private topo = -1; private docRef: any = null; private gridKey = ''; private themeKey = ''; private layerRef: any = null
   onFrame: ((dt: number) => void)[] = []; private trails = new Map<string, number[]>(); private ro!: ResizeObserver; private last = 0; private fpsAcc = 0; private fpsN = 0
   flashes: { x: number; y: number; t: number; r: number }[] = []; private el!: HTMLElement; private zoomB = 0; private dead = false; quality = 1; private slow = 0
 
@@ -42,7 +43,8 @@ export class Stage {
     this.fluidC = new ParticleContainer({ dynamicProperties: { position: true, color: true, vertex: true, rotation: false }, texture: this.dot } as any)
     this.fluidWrap.addChild(this.fluidC)
     // 模糊 + alpha 阈值：把粒子融合成连续液面（仅视觉）
-    this.world.addChild(this.groundG, this.zones, this.fluidWrap, this.bodies, this.jg, this.dg, this.og); this.app.stage.addChild(this.grid, this.world, this.labels)
+    this.world.addChild(this.groundG, this.zones, this.fluidWrap, this.bodies, this.jg, this.dg, this.og); const gt = Texture.from(grain()), t = { width: 2, height: 2, eventMode: 'none' as const }; gt.source.autoGenerateMipmaps = false; this.boardBg = new TilingSprite({ texture: Texture.from(smudge()), ...t }); this.boardGrain = new TilingSprite({ texture: gt, tileScale: { x: 0.5, y: 0.5 }, ...t }); this.boardBg.visible = this.boardGrain.visible = false
+    this.app.stage.addChild(this.boardBg, this.grid, this.world, this.boardGrain, this.labels)
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(el); this.resize(); this.ready = true
     sim.events.push(e => { if (e.type === 'joint-break') { /* 位置由连接件最后一次绘制得到 */ const p = this.jpos.get(e.id); if (p) this.flashes.push({ ...p, t: 0, r: 0.4 }) } else if (e.type === 'shatter') { const b = e.parts[0]; if (b) this.flashes.push({ x: b.x, y: b.y, t: 0, r: 0.8 }) } })
     const loop = (t: number) => { if (this.dead) return; requestAnimationFrame(loop); const dt = Math.min(0.25, (t - (this.last || t)) / 1000); this.last = t; this.frame(dt) }; requestAnimationFrame(loop)
@@ -56,6 +58,8 @@ export class Stage {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const s = useLab.getState()
     for (const b of this.list()) { if (ids && !ids.includes(b.id)) continue; const p = this.pose(b), q = aabb(b.shape, p.x, p.y, p.a); if (!ids && b.fixed && q.x1 - q.x0 > 60) continue; x0 = Math.min(x0, q.x0); y0 = Math.min(y0, q.y0); x1 = Math.max(x1, q.x1); y1 = Math.max(y1, q.y1) }
     for (const f of s.doc.fluid.blocks) { x0 = Math.min(x0, f.x - f.w / 2); x1 = Math.max(x1, f.x + f.w / 2); y0 = Math.min(y0, f.y - f.h / 2); y1 = Math.max(y1, f.y + f.h / 2) }
+    // 摆和曲柄：把杆能扫到的范围也放进画面，否则摆到低处就看不见了
+    if (!ids) { const J = [...this.jointList()].filter(j => j.type === 'revolute' || j.type === 'rope'), arm = (b: BodyDoc, p: P) => { const c = this.pose(b), d = Math.hypot(c.x - p.x, c.y - p.y), r = radius(b.shape); return d > r * 0.5 ? d + r : 0 }; for (const j of J) { const B = this.body(j.b), q = !j.a && B && !B.fixed && this.anchors(j); if (!q) continue; let L = arm(B, q[1]); if (!L) continue; for (const k of J) if (k.a === j.b) { const C = this.body(k.b), e = this.anchors(k); if (C && e) L += arm(C, e[1]) } x0 = Math.min(x0, q[0].x - L); x1 = Math.max(x1, q[0].x + L); y0 = Math.min(y0, q[0].y - L) } }
     if (x0 > x1) { this.view = { x: 0, y: 2.2, zoom: 70 }; return }
     if (s.doc.settings.ground && !ids) y0 = Math.min(y0, -0.3)
     this.view = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zoom: Math.max(4, Math.min(260, Math.min(this.W / (x1 - x0 + 1), this.H / (y1 - y0 + 1)) * 0.92)) }
@@ -73,16 +77,17 @@ export class Stage {
     let c = this.ctx.get(key); if (c) return c
     if (this.ctx.size > 3000) { this.ctx.forEach(x => x.destroy()); this.ctx.clear(); this.spr.forEach(s => { s.key = '' }) }
     c = new GraphicsContext(); const col = d.color ?? m.color, o = outline(d.shape), pts = o.flatMap(p => [p.x, p.y]), px = 1 / this.zoomB
-    const stroke = th === 'dark' ? N(mixc(col, '#ffffff', 0.25)) : th === 'paper' ? pal.ink : N(mixc(col, '#0d1110', 0.7)), sw = Math.min((th === 'dark' ? 1.5 : 1.7) * px, radius(d.shape) * 0.18)
+    const board = th === 'board', stroke = board ? N(mixc(col, '#ffffff', 0.62)) : th === 'dark' ? N(mixc(col, '#ffffff', 0.25)) : th === 'paper' ? pal.ink : N(mixc(col, '#0d1110', 0.7)), sw = Math.min((board ? 2.4 : th === 'dark' ? 1.5 : 1.7) * px, radius(d.shape) * 0.18)
     c.poly(pts, true).fill({ texture: matTexture(m, th, col), matrix: new Matrix(1 / TEX, 0, 0, 1 / TEX, 0, 0), textureSpace: 'global', alpha: m.texture === 'glass' ? 0.6 : m.texture === 'ice' ? 0.85 : 1 } as any)
     if (d.shape.kind === 'circle') {
       const r = d.shape.r
       if (m.texture === 'rubber') { // 轮胎：轮辋与辐条，便于观察转动
-        const rim = th === 'dark' ? 0x3a4043 : th === 'paper' ? 0xf7f8f3 : 0xb9c1c0; c.circle(0, 0, r * 0.62).fill(rim).poly(ring(r * 0.62)).stroke({ width: sw, color: stroke })
+        const rim = board ? 0x2a4237 : th === 'dark' ? 0x3a4043 : th === 'paper' ? 0xf7f8f3 : 0xb9c1c0; c.circle(0, 0, r * 0.62).fill(rim).poly(ring(r * 0.62)).stroke({ width: sw, color: stroke })
         for (let i = 0; i < 5; i++) { const a = i * 2 * Math.PI / 5; c.moveTo(Math.cos(a) * r * 0.16, Math.sin(a) * r * 0.16).lineTo(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62) } c.stroke({ width: Math.max(sw, r * 0.07), color: stroke, alpha: 0.75 }); c.poly(ring(r * 0.16)).fill(stroke)
       } else c.moveTo(r * 0.45, 0).lineTo(r, 0).stroke({ width: sw, color: stroke, alpha: 0.7 })
     }
     if (d.shape.kind === 'gear') { const g = gearGeo(d.shape.module, d.shape.teeth, d.shape.pressure), n = Math.max(3, Math.min(6, Math.round(d.shape.teeth / 6))); c.poly(ring(g.rf * 0.86)).stroke({ width: sw * 0.7, color: stroke, alpha: 0.6 }); for (let i = 0; i < n; i++) { const a = (i + 0.5) * 2 * Math.PI / n, R = g.rf * 0.52; c.poly(ring(g.rf * 0.2, Math.cos(a) * R, Math.sin(a) * R)).fill({ color: pal.bg, alpha: 0.75 }).stroke({ width: sw * 0.8, color: stroke }) } c.poly(ring(g.rf * 0.14)).fill(stroke).moveTo(g.rf * 0.72, 0).lineTo(g.rp, 0).stroke({ width: sw * 1.6, color: pal.accent }) }
+    if (board) c.poly(pts.map((v, i) => v + (i % 2 ? -0.9 : 1.1) * px), true).stroke({ width: sw * 0.45, color: stroke, alpha: 0.5, join: 'round' }) // 粉笔描第二遍的重影
     c.poly(pts, true).stroke({ width: sw, color: stroke, join: 'round', alignment: 0.5 })
     if (d.fixed && d.shape.kind !== 'gear') { // 固定件：制图用的地面斜线标记
       const r = Math.min(0.12, radius(d.shape) * 0.4); c.moveTo(-r, -r).lineTo(r, r).moveTo(-r, r).lineTo(r, -r).stroke({ width: sw, color: stroke, alpha: 0.45 })
@@ -92,7 +97,7 @@ export class Stage {
   }
   private syncBodies() {
     const st = useLab.getState(), pal = PAL[st.theme], b2 = Math.pow(2, Math.round(Math.log2(this.view.zoom))), src = sim.active ? sim.topo : st.doc
-    if (this.themeKey !== st.theme || this.zoomB !== b2) { this.themeKey = st.theme; this.zoomB = b2; this.ctx.forEach(c => c.destroy()); this.ctx.clear(); this.spr.forEach(s => { s.key = '' }); this.topo = -1; this.docRef = null; this.gridKey = ''; this.app.renderer.background.color = pal.bg }
+    if (this.themeKey !== st.theme || this.zoomB !== b2) { this.themeKey = st.theme; this.zoomB = b2; this.ctx.forEach(c => c.destroy()); this.ctx.clear(); this.spr.forEach(s => { s.key = '' }); this.topo = -1; this.docRef = null; this.gridKey = ''; this.app.renderer.background.color = pal.bg; this.boardBg.visible = this.boardGrain.visible = st.theme === 'board' }
     if (sim.active ? this.topo === src && this.docRef === st.doc : this.docRef === src && this.topo === -2) return
     this.topo = sim.active ? sim.topo : -2; this.docRef = st.doc
     const vis = new Map(st.doc.layers.map((l, i) => [l.id, { v: l.visible, i }])), seen = new Set<string>()
@@ -150,6 +155,7 @@ export class Stage {
         case 'weld': g.rect(b.x - R, b.y - R, 2 * R, 2 * R).fill(c); break
         case 'revolute': {
           if (L > R) g.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({ width: w * 1.5, color: c })
+          for (const [o, p] of [[B, b], [j.a ? this.body(j.a) : null, a]] as const) if (o && !o.fixed) { const m = this.pose(o), d = Math.hypot(m.x - p.x, m.y - p.y), r = radius(o.shape); if (d > r * 1.02) { const k = (d - (o.shape.kind === 'circle' ? r : 0)) / d; g.moveTo(p.x, p.y).lineTo(p.x + (m.x - p.x) * k, p.y + (m.y - p.y) * k).stroke({ width: w, color: c, alpha: 0.85 }) } } // 转轴在物体外：画出摆杆
           pin(b, R, c); if (j.motor?.on) { const p = this.pose(B), t = -p.a * 1; g.circle(b.x, b.y, R * 0.45).fill(pal.accent); const r = R * 1.9, d = j.motor.dir; g.moveTo(b.x + Math.cos(t) * r, b.y + Math.sin(t) * r).arc(b.x, b.y, r, t, t + 4.2).stroke({ width: w, color: pal.accent }); const e = d > 0 ? t : t + 4.2, ex = b.x + Math.cos(e) * r, ey = b.y + Math.sin(e) * r, tx = -Math.sin(e) * (d > 0 ? -1 : 1), ty = Math.cos(e) * (d > 0 ? -1 : 1); g.poly([ex + tx * R, ey + ty * R, ex + Math.cos(e) * R * 0.6, ey + Math.sin(e) * R * 0.6, ex - Math.cos(e) * R * 0.6, ey - Math.sin(e) * R * 0.6]).fill(pal.accent) } else g.circle(b.x, b.y, R * 0.3).fill(c)
           if (!j.a) { g.moveTo(b.x, b.y - R).lineTo(b.x - R * 1.3, b.y - R * 2.4).lineTo(b.x + R * 1.3, b.y - R * 2.4).lineTo(b.x, b.y - R).stroke({ width: w * 0.8, color: c }) }
           break
@@ -161,13 +167,13 @@ export class Stage {
           break
         }
         case 'spring': coil(g, a, b, Math.max(R, Math.min(0.12, (j.rest ?? 1) * 0.08)), Math.max(6, Math.min(24, Math.round((j.rest ?? 1) * 9)))); g.stroke({ width: w, color: c, join: 'round' }); g.circle(a.x, a.y, R * 0.55).fill(c).circle(b.x, b.y, R * 0.55).fill(c); break
-        case 'rope': { const sl = Math.max(0, (j.len ?? L) - L), h = Math.sqrt(sl * ((j.len ?? L)) * 0.375); g.moveTo(a.x, a.y); for (let i = 1; i <= 16; i++) { const t = i / 16; g.lineTo(a.x + dx * t, a.y + dy * t - 4 * h * t * (1 - t)) } g.stroke({ width: w * 1.3, color: s ? c : st.theme === 'dark' ? 0xcdb98a : 0x7a5a2c }); g.circle(a.x, a.y, R * 0.55).fill(c).circle(b.x, b.y, R * 0.55).fill(c); break }
+        case 'rope': { const sl = Math.max(0, (j.len ?? L) - L), h = Math.sqrt(sl * ((j.len ?? L)) * 0.375); g.moveTo(a.x, a.y); for (let i = 1; i <= 16; i++) { const t = i / 16; g.lineTo(a.x + dx * t, a.y + dy * t - 4 * h * t * (1 - t)) } g.stroke({ width: w * 1.3, color: s ? c : isDark(st.theme) ? 0xe0c99a : 0x7a5a2c }); g.circle(a.x, a.y, R * 0.55).fill(c).circle(b.x, b.y, R * 0.55).fill(c); break }
         case 'pulley': { const p = j.ga!, q = j.gb!; g.moveTo(a.x, a.y).lineTo(p.x, p.y + R * 1.6).lineTo(q.x, q.y + R * 1.6).lineTo(b.x, b.y).stroke({ width: w, color: c }); for (const o of [p, q]) { pin(o, R * 1.7, c); g.circle(o.x, o.y, R * 0.4).fill(c) } g.circle(a.x, a.y, R * 0.6).fill(c).circle(b.x, b.y, R * 0.6).fill(c); break }
         case 'hydraulic': { const l0 = j.cyl!.lo * 0.82, t = R * 1.15, m = { x: a.x + ux * Math.min(l0, L), y: a.y + uy * Math.min(l0, L) }; g.moveTo(m.x, m.y).lineTo(b.x, b.y).stroke({ width: t * 0.8, color: st.theme === 'paper' ? 0xffffff : 0xc9d0ce }); g.moveTo(m.x, m.y).lineTo(b.x, b.y).stroke({ width: w * 0.6, color: c }); g.poly([a.x + nx * t, a.y + ny * t, m.x + nx * t, m.y + ny * t, m.x - nx * t, m.y - ny * t, a.x - nx * t, a.y - ny * t]).fill(pal.accent).stroke({ width: w, color: c }); pin(a, R * 0.8, c); pin(b, R * 0.8, c); break }
         case 'gear': dash(g, [[this.pose(this.body(j.a)!).x, this.pose(this.body(j.a)!).y], [this.pose(B).x, this.pose(B).y]], 7 * px); g.stroke({ width: w * 0.7, color: s ? c : pal.accent, alpha: 0.7 }); break
         case 'belt': case 'cardan': {
           const A = this.body(j.a)!, pa = this.pose(A), pb = this.pose(B), r1 = rad(A), r2 = rad(B), D = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1, an = Math.atan2(pb.y - pa.y, pb.x - pa.x)
-          if (j.type === 'belt' && D > Math.abs(r1 - r2)) { const cr = (j.ratio ?? 1) < 0, th = Math.acos(Math.max(-1, Math.min(1, (cr ? r1 + r2 : r1 - r2) / D))); for (const k of [1, -1]) { const u = an + k * th, v = cr ? u + Math.PI : u; g.moveTo(pa.x + Math.cos(u) * r1, pa.y + Math.sin(u) * r1).lineTo(pb.x + Math.cos(v) * r2, pb.y + Math.sin(v) * r2) } g.stroke({ width: Math.max(w * 1.6, 0.035), color: s ? c : st.theme === 'dark' ? 0x9aa39f : 0x2b2f33 }) }
+          if (j.type === 'belt' && D > Math.abs(r1 - r2)) { const cr = (j.ratio ?? 1) < 0, th = Math.acos(Math.max(-1, Math.min(1, (cr ? r1 + r2 : r1 - r2) / D))); for (const k of [1, -1]) { const u = an + k * th, v = cr ? u + Math.PI : u; g.moveTo(pa.x + Math.cos(u) * r1, pa.y + Math.sin(u) * r1).lineTo(pb.x + Math.cos(v) * r2, pb.y + Math.sin(v) * r2) } g.stroke({ width: Math.max(w * 1.6, 0.035), color: s ? c : isDark(st.theme) ? 0xaab3af : 0x2b2f33 }) }
           else { g.moveTo(pa.x, pa.y).lineTo(pb.x, pb.y).stroke({ width: w * 2.4, color: c, alpha: 0.6 }); const m = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }; g.moveTo(m.x - R * 1.6, m.y - R * 1.6).lineTo(m.x + R * 1.6, m.y + R * 1.6).moveTo(m.x - R * 1.6, m.y + R * 1.6).lineTo(m.x + R * 1.6, m.y - R * 1.6).stroke({ width: w * 1.6, color: pal.accent }) }
         }
       }
@@ -198,6 +204,7 @@ export class Stage {
     if (st.follow && sim.running && !sim.scrub && (st.sel.length || st.track)) this.follow(dt)
     const v = this.view, px = 1 / v.zoom; this.world.position.set(this.W / 2 - v.x * v.zoom, this.H / 2 + v.y * v.zoom); this.world.scale.set(v.zoom, -v.zoom)
     this.drawGrid(); this.syncBodies()
+    if (st.theme === 'board') for (const t of [this.boardBg, this.boardGrain]) { t.width = this.W; t.height = this.H; t.tilePosition.set(Math.round(this.world.x) % 512, Math.round(this.world.y) % 512) }
     const a = this.toWorld(0, this.H), b = this.toWorld(this.W, 0)
     if (sim.active && !sim.scrub && sim.snap && sim.order.length) { const P = sim.snap.poses, o = sim.order; for (let i = 0, k = 0; i < o.length && k < P.length; i++, k += STRIDE) { const s = this.spr.get(o[i]); if (!s) continue; s.c.position.set(P[k], P[k + 1]); s.c.rotation = P[k + 2]; s.c.renderable = P[k] > a.x - 40 && P[k] < b.x + 40 } }
     else for (const s of this.spr.values()) { const p = this.pose(s.doc); s.c.position.set(p.x, p.y); s.c.rotation = p.a }

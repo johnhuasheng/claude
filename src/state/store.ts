@@ -4,7 +4,7 @@ import { material } from '../core/materials'
 import type { Patch } from '../core/sim/world'
 import { sim } from './sim'
 
-export type Theme = 'paper' | 'dark' | 'real'
+export type Theme = 'paper' | 'dark' | 'real' | 'board'
 export type Mode = 'mech' | 'optics' | 'em' | 'evo' | 'three'
 export type Tool =
   | 'select' | 'pan' | 'draw' | 'circle' | 'box' | 'poly' | 'line' | 'gear' | 'rack' | 'erase' | 'measure'

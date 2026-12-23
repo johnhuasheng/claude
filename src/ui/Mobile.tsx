@@ -14,7 +14,7 @@ export function useSmall() {
   return s
 }
 const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化'], ['three', '3D']]
-const THEMES: [Theme, string][] = [['paper', '绘图纸'], ['dark', '深色'], ['real', '实验室']]
+const THEMES: [Theme, string][] = [['paper', '绘图纸'], ['dark', '深色'], ['real', '实验室'], ['board', '黑板']]
 const SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4]
 
 export function TopSmall() {
