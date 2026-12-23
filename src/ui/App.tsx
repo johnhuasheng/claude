@@ -17,6 +17,7 @@ import { EmLab } from '../labs/em/EmLab'
 import { EvoLab } from '../labs/evolution/EvoLab'
 import { GesturePanel } from '../labs/gesture/GesturePanel'
 import { Marks } from './Challenges'
+import { SelBar, TopSmall, useSmall } from './Mobile'
 import { loadMaterials, saveScene, get } from '../io/storage'
 
 const Lab3D = lazy(() => import('../labs/three/Lab3D'))
@@ -38,8 +39,8 @@ export function App() {
   const { theme, mode, right } = useLab(useShallow(s => ({ theme: s.theme, mode: s.mode, right: s.rightOpen })))
   useEffect(() => { document.documentElement.dataset.t = theme }, [theme])
   useEffect(() => { void loadMaterials(); initAudio() }, [])
-  const gest = useLab(q => q.gesture), toast = useLab(q => q.toast)
-  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}><Top />{mode === 'mech' && <><Left /><Canvas />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode === 'three' && <Suspense fallback={<p className="note" style={{ padding: 20 }}>正在加载 3D 实验室</p>}><Lab3D /></Suspense>}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
+  const small = useSmall(), gest = useLab(q => q.gesture), toast = useLab(q => q.toast)
+  return <div className={'app' + (mode === 'mech' ? '' : ' lab')}>{small ? <TopSmall /> : <Top />}{mode === 'mech' && <><Left /><Canvas small={small} />{right && <RightPanel />}<Bottom /></>}{mode === 'optics' && <OpticsLab />}{mode === 'em' && <EmLab />}{mode === 'evo' && <EvoLab />}{mode === 'three' && <Suspense fallback={<p className="note" style={{ padding: 20 }}>正在加载 3D 实验室</p>}><Lab3D /></Suspense>}{mode !== 'mech' && toast && <div className={'toast fx' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}{gest && <GesturePanel onClose={() => useLab.getState().set({ gesture: false })} />}<Dialogs /></div>
 }
 const MODES: [Mode, string][] = [['mech', '力学'], ['optics', '光学'], ['em', '电磁'], ['evo', '进化'], ['three', '3D']]
 function Top() {
@@ -64,7 +65,7 @@ function ToolOpts() {
     {(s.tool === 'gear' || s.tool === 'rack') && <><span className="h">模数</span><span style={{ width: 84 }}><Num v={g.module * 1000} unit="mm" min={5} step={10} on={v => s.set({ gear: { ...g, module: v / 1000 } })} /></span><span className="h">齿数</span><span style={{ width: 50 }}><Num v={g.teeth} min={6} max={200} step={1} d={0} on={v => s.set({ gear: { ...g, teeth: Math.round(v) } })} /></span><span className="h">压力角</span><span style={{ width: 54 }}><Num v={g.pressure} unit="°" min={14} max={30} step={1} on={v => s.set({ gear: { ...g, pressure: v } })} /></span><Chk v={g.contact} on={v => s.set({ gear: { ...g, contact: v } })}>轮齿接触</Chk></>}
     {(s.tool === 'fluid' || s.tool === 'emitter') && <select style={{ width: 110 }} value={s.fk} onChange={e => s.set({ fluidKind: e.target.value })}>{s.defs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>}<span className="h">{HINT[s.tool]}</span></div>
 }
-function Canvas() {
+function Canvas({ small }: { small: boolean }) {
   const el = useRef<HTMLDivElement>(null), toast = useLab(s => s.toast)
   useEffect(() => {
     const s = new Stage(); stage.current = s; let it: Interact | null = null, dead = false; void s.init(el.current!).then(() => { if (dead) return; it = new Interact(s, el.current!); inter.current = it; if (useLab.getState().doc.bodies.length) s.fit(); (globalThis as any).__lab.stage = s; (globalThis as any).__lab.inter = it }).catch(e => useLab.getState().say('图形初始化失败：' + e.message, true))
@@ -73,7 +74,7 @@ function Canvas() {
     const auto = setInterval(() => { const st = useLab.getState(); if (st.doc.bodies.length && st.past.length) void saveScene('autosave', st.doc, true) }, 20000)
     return () => { dead = true; it?.dispose(); s.destroy(); stage.current = null; removeEventListener('lab:group', g); removeEventListener('lab:ungroup', u); removeEventListener('lab:save', sv); removeEventListener('lab:open', op); off(); clearInterval(auto) }
   }, [])
-  return <main className="canvas"><div className="pixi" ref={el} /><Marks /><Rulers /><ToolOpts /><InfoCard /><Status />{toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}</main>
+  return <main className="canvas"><div className="pixi" ref={el} /><Marks /><Rulers /><ToolOpts />{small && <SelBar />}<InfoCard /><Status />{toast && <div className={'toast' + (toast.bad ? ' bad' : '')} role="status">{toast.text}</div>}</main>
 }
 function Status() {
   useTick(200); const st = useLab(useShallow(s => ({ fps: s.fps, n: s.doc.bodies.length, a: s.active }))), n = sim.snap, h = inter.current?.hover, l = inter.current?.label()

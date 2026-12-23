@@ -62,3 +62,18 @@ input[type=range]{width:100%;accent-color:var(--acc);height:20px;margin:0}input[
 .pad{position:absolute;left:14px;bottom:14px;display:grid;grid-template:"x u y" 46px "l d r" 46px/46px 46px 46px;gap:5px;z-index:2;touch-action:none;user-select:none;-webkit-user-select:none}.pad button{border-radius:9px;background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);font-weight:600}.pad button:active{background:var(--acc);color:var(--acc-ink)}
 .chart.pid{grid-template-columns:212px minmax(0,1fr)}.chart.pid .side .kv{grid-template-columns:1fr auto}
 @media (max-width:640px){.chart.pid{grid-template-columns:164px minmax(0,1fr)}}
+
+/* 手机布局。对应 Mobile.tsx 的 useSmall */
+button,select,input,label{touch-action:manipulation}.scrim{position:fixed;inset:0;z-index:29}.selbar{position:absolute;left:8px;top:8px;z-index:4;display:flex;gap:5px;flex-wrap:wrap;max-width:calc(100% - 16px)}.selbar .btn{height:36px;padding:0 12px;box-shadow:var(--shadow);background:var(--panel)}.selbar .btn[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.top.small{overflow:visible;gap:3px;padding:0 6px}.top.small .ib{height:38px;min-width:36px}.top.small .modes{width:68px;height:36px;font-weight:600;font-size:14px;border-radius:var(--r)}
+.menu.more{right:6px;top:50px;width:min(318px,calc(100vw - 12px));max-height:calc(100vh - 110px);overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px}.menu.more>button{flex-direction:column;gap:4px;align-items:center;text-align:center;padding:9px 4px;font-size:13px}.menu.more>button[aria-pressed=true]{background:var(--soft);color:var(--acc)}
+.menu.more hr,.menu.more>div{grid-column:1/-1}.menu.more hr{width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}.mrow{display:flex;gap:5px;align-items:center;padding:4px}.mrow>span{color:var(--dim)}.menu .mrow .btn{flex:1;width:auto;justify-content:center;height:34px;padding:0 4px;border-radius:4px}
+@media(max-width:700px){
+.right{left:0;right:0;top:auto;bottom:48px;width:auto;height:46%;border-left:0;border-top:1px solid var(--line);border-radius:12px 12px 0 0}
+.lbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}.lbar::-webkit-scrollbar{display:none}.lbar>*{flex:none}.lbar .btn,.lbar .ib{height:36px}
+.logic{grid-template:auto minmax(0,1fr)/minmax(0,1fr)}.logic .pal{display:flex;gap:4px;align-items:center;border-right:0;border-bottom:1px solid var(--line);overflow:auto hidden;scrollbar-width:none;padding:5px 6px}.logic .pal>div{display:flex;gap:4px;align-items:center;flex:none}.logic .pal h4{margin:0 2px 0 6px;font-weight:600}.logic .pal button{width:auto;white-space:nowrap;padding:7px 9px;border:1px solid var(--line)}
+.bp:has(.logic),.bp.tall:has(.logic){height:46vh}.logic .prop{top:44px;width:min(210px,56%);box-shadow:var(--shadow)}.logic .prop:not(:has(.ib)){display:none}.logic.touching .prop{visibility:hidden}
+}
+/* 小于 16 px 的输入框在 iPhone 上获得焦点时会放大整个页面 */
+@media(pointer:coarse) and (max-width:700px){input[type=number],input[type=text],select,textarea,.top.small .modes{font-size:16px;height:32px}.top.small .modes{width:74px;height:36px}}
+@media(pointer:coarse){.logic circle[style]{stroke:transparent;stroke-width:22px;pointer-events:all}.card{min-height:44px}}

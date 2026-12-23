@@ -7,12 +7,14 @@ import { JOINT_NAMES, uid, type LogicDoc, type LogicNode } from '../core/model'
 import { sim } from '../state/sim'
 import { newBody, useLab } from '../state/store'
 import { Chk, Num, Row, Slide, fmt, useTick } from './bits'
+import { usePinch } from './Mobile'
 const W = 132, HH = 22, PH = 17
 const nh = (t: NodeType) => HH + Math.max(t.ins.length, t.outs.length, 1) * PH + 5
 const CATS = ['传感器', '信号源', '逻辑', '执行器', '显示'] as const, CC: Record<string, string> = { 传感器: '#2a7fa8', 信号源: '#7b8a35', 逻辑: '#8660a8', 执行器: '#c0562b', 显示: '#2f8b6b' }
 export function LogicEditor() {
   useTick(110); const { lg, edit, sel, doc } = useLab(useShallow(s => ({ lg: s.doc.logic, edit: s.edit, sel: s.sel, doc: s.doc }))), [cur, setCur] = useState<string | null>(null), [v, setV] = useState({ x: 0, y: 0, k: 1 }), svg = useRef<SVGSVGElement>(null)
   const drag = useRef<any>(null), [link, setLink] = useState<{ from: string; fp: number; x: number; y: number } | null>(null), L = (f: (l: LogicDoc) => LogicDoc, m?: string) => edit(d => ({ ...d, logic: f(d.logic) }), { merge: m })
+  usePinch(svg, v, setV, () => { drag.current = null; setLink(null) })
   const pt = (e: { clientX: number; clientY: number }) => { const r = svg.current!.getBoundingClientRect(); return { x: (e.clientX - r.left - v.x) / v.k, y: (e.clientY - r.top - v.y) / v.k } }, val = sim.active ? sim.snap?.values : undefined, node = lg.nodes.find(n => n.id === cur)
   const add = (t: string) => { const T = NODE_TYPES[t], b = sel.find(i => doc.bodies.some(q => q.id === i)), j = sel.find(i => doc.joints.some(q => q.id === i)), p: any = { ...T.def }; if (T.params.some(q => q.k === 'body')) p.body = b ?? doc.bodies[0]?.id; if (T.params.some(q => q.k === 'joint')) p.joint = j ?? doc.joints[0]?.id; if (t === 'spawner') p.items = [newBody({ kind: 'box', w: 0.4, h: 0.4 }, 0, 0, 0, { name: '料件', breakable: false })]; const id = uid('n'), r = svg.current!.getBoundingClientRect(); L(l => ({ ...l, nodes: [...l.nodes, { id, type: t, x: Math.round((r.width * 0.3 - v.x) / v.k + (l.nodes.length % 5) * 22), y: Math.round((24 - v.y) / v.k + (l.nodes.length % 5) * 20), p }] })); setCur(id) }
   const rm = (id: string) => { L(l => ({ nodes: l.nodes.filter(n => n.id !== id), wires: l.wires.filter(w => w.from !== id && w.to !== id) })); setCur(null) }
